@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+/* Visual no estilo do catálogo BNWeb: índigo #1D124C, cinza #F8F8F8, cantos retos, sombra leve. */
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --color-blue-50: #f3f1f9;
+  --color-blue-100: #e6e2f2;
+  --color-blue-200: #cdc5e5;
+  --color-blue-300: #a99dd1;
+  --color-blue-400: #7c6db3;
+  --color-blue-500: #4f3f8f;
+  --color-blue-600: #2a1b66;
+  --color-blue-700: #1d124c;
+  --color-blue-800: #150d37;
+  --color-blue-900: #0e0926;
+
+  --color-slate-50: #f8f8f8;
+  --color-slate-100: #f2f2f2;
+  --color-slate-800: #333333;
+  --color-slate-900: #1d124c;
+
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+  --radius-3xl: 0;
+
+  --shadow-xs: 0 5px 15px rgba(0, 0, 0, 0.08);
+  --shadow-sm: 0 5px 15px rgba(0, 0, 0, 0.08);
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #ffffff;
+    color: #464646;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-sans);
+    font-weight: 400;
+    color: #333333;
+  }
+
+  .font-mono, code, pre {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

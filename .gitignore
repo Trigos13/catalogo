@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Catálogo salvo pelo servidor
+data/
+
+# Capturas de tela do AI Studio (não vão para o repositório público)
+.aistudio/

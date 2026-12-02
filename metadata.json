@@ -1,0 +1,6 @@
+{
+  "name": "Monitor de Atividade — Logs em 2 Dias",
+  "description": "Painel em tempo real para rastrear tempo de atividade e páginas visitadas, dividido em dois dias, com importação e exportação para Excel e Google Sheets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
