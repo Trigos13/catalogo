@@ -8,7 +8,7 @@ coverage/
 !.env.example
 
 # Catálogo salvo pelo servidor
-data/
+/data/
 
 # Capturas de tela do AI Studio (não vão para o repositório público)
 .aistudio/
