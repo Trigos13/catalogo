@@ -32,7 +32,7 @@ export interface FacetGroup {
 
 export const DEFAULT_CATALOG_FILTERS: CatalogFiltersState = {
   query: '',
-  sortBy: 'oldest',
+  sortBy: 'newest',
   pageSize: 12,
   documentTypes: [],
   years: [],

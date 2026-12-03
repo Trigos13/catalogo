@@ -77,8 +77,8 @@ export const CatalogFilterPanel: React.FC<CatalogFilterPanelProps> = ({
             onChange={(e) => onChangeSort(e.target.value as CatalogSortOption)}
             className="w-full h-11 sm:h-9 px-2.5 text-sm bg-slate-50 text-slate-900 focus:outline-none focus:border-blue-700"
           >
-            <option value="oldest">Antigos</option>
             <option value="newest">Novos</option>
+            <option value="oldest">Antigos</option>
             <option value="title">Por Título</option>
           </select>
         </div>
