@@ -484,6 +484,57 @@ async function fetchWikiSummary(
   }
 }
 
+// 'BR' | 'PT' | '' (não achou); null = Wikidata não respondeu (não guarda, tenta depois).
+async function fetchWikidata(url: string): Promise<any | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(url, { headers: WIKI_HEADERS, signal: AbortSignal.timeout(8000) });
+      if (res.status === 429) {
+        await new Promise((r) => setTimeout(r, 1000 * (Number(res.headers.get('retry-after')) || 5 * (attempt + 1))));
+        continue;
+      }
+      return res.ok ? await res.json() : null;
+    } catch {
+      // tenta de novo
+    }
+  }
+  return null;
+}
+
+const NATION_BR = new Set(['Q155', 'Q217230']); // Brasil, Império do Brasil
+const NATION_PT = new Set(['Q45', 'Q45670', 'Q1144024']); // Portugal, Reino de Portugal, Reino Unido de Portugal, Brasil e Algarves
+
+export async function lookupAuthorNationality(name: string): Promise<'BR' | 'PT' | '' | null> {
+  const search = await fetchWikidata(
+    `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(name)}&language=pt&uselang=pt&type=item&limit=5&format=json`
+  );
+  if (!search) return null;
+  const hits: Array<{ id: string; description?: string }> = search.search ?? [];
+  // 1) A descrição já diz: "escritor brasileiro", "poeta português", "Brazilian author"...
+  for (const hit of hits) {
+    const d = String(hit.description ?? '').toLowerCase();
+    if (/brasileir|brazilian/.test(d)) return 'BR';
+    if (/portugu[eê]s|portuguesa|portuguese/.test(d)) return 'PT';
+  }
+  // 2) Sem descrição: nacionalidade (P27) da primeira pessoa encontrada.
+  const ids = hits.slice(0, 3).map((h) => h.id);
+  if (ids.length === 0) return '';
+  const entities = await fetchWikidata(
+    `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.join('|')}&props=claims&format=json`
+  );
+  if (!entities) return null;
+  for (const id of ids) {
+    const claims = entities.entities?.[id]?.claims ?? {};
+    const isPerson = (claims.P31 ?? []).some((c: any) => c.mainsnak?.datavalue?.value?.id === 'Q5');
+    if (!isPerson) continue;
+    const countries: string[] = (claims.P27 ?? []).map((c: any) => c.mainsnak?.datavalue?.value?.id);
+    if (countries.some((q) => NATION_BR.has(q))) return 'BR';
+    if (countries.some((q) => NATION_PT.has(q))) return 'PT';
+    return '';
+  }
+  return '';
+}
+
 async function searchWikiTitle(lang: 'pt' | 'en', query: string): Promise<string | null> {
   try {
     const url = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&srlimit=3&format=json`;
@@ -1117,6 +1168,34 @@ async function startServer() {
   if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
   const panelPassword = String(process.env.VITE_PAINEL_SENHA ?? '');
   const catalogFile = path.resolve(__dirname, 'data', 'catalogo.json');
+
+  // Nacionalidade do autor (BR/PT) pela Wikidata, para separar a CDD 869. Cada nome é perguntado uma vez só.
+  const authorsFile = path.resolve(__dirname, 'data', 'autores.json');
+  app.post('/api/author-nationality', express.json(), async (req, res) => {
+    if (panelPassword && req.get('x-painel-senha') !== panelPassword) {
+      res.status(401).json({ error: 'Senha do painel incorreta.' });
+      return;
+    }
+    const names: string[] = Array.isArray(req.body?.names)
+      ? [...new Set<string>(req.body.names.map((n: unknown) => String(n).trim()).filter(Boolean))].slice(0, 300)
+      : [];
+    let cache: Record<string, 'BR' | 'PT' | ''> = {};
+    try {
+      cache = JSON.parse(fs.readFileSync(authorsFile, 'utf8'));
+    } catch {
+      // Primeira vez: sem cache
+    }
+    for (const name of names) {
+      if (name in cache) continue;
+      const found = await lookupAuthorNationality(name);
+      if (found === null) break; // Wikidata fora ou limitando: tenta de novo na próxima vez
+      cache[name] = found;
+      fs.mkdirSync(path.dirname(authorsFile), { recursive: true });
+      fs.writeFileSync(authorsFile, JSON.stringify(cache, null, 1));
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    res.json(Object.fromEntries(names.filter((n) => n in cache).map((n) => [n, cache[n]])));
+  });
 
   app.get('/api/catalog', (_req, res) => {
     if (!fs.existsSync(catalogFile)) {

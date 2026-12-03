@@ -56,19 +56,26 @@ const CDD_CLASSES = [
   'Ciências naturais e matemática', 'Tecnologia', 'Artes e lazer', 'Literatura', 'História e geografia',
 ];
 
-export function areaFromCdd(classification?: string): string | null {
+export function areaFromCdd(
+  classification?: string,
+  authorNationality?: BookItem['authorNationality']
+): string | null {
   const m = String(classification ?? '').trim().match(/^([A-Za-z]*)\s*(\d{3})/);
   if (!m) return null;
   const [, prefix, cdd] = m;
   let area: string;
-  if (cdd.startsWith('869')) area = 'Literatura portuguesa ou brasileira';
+  if (cdd.startsWith('869')) {
+    // A CDD 869 serve às duas literaturas: decide a chamada B869 ou a nacionalidade do autor.
+    const nat = /^B$/i.test(prefix) ? 'BR' : authorNationality;
+    area = nat === 'BR' ? 'Literatura brasileira' : nat === 'PT' ? 'Literatura portuguesa' : 'Literatura em língua portuguesa';
+  }
   else if (cdd[0] === '8') area = CDD_LITERATURAS[cdd.slice(0, 2)] ?? 'Literatura';
   else area = CDD_CLASSES[Number(cdd[0])];
   return /^J$/i.test(prefix) ? `${area} (infantojuvenil)` : area;
 }
 
 export function bookArea(book: BookItem): string {
-  return areaFromCdd(book.classification) ?? book.area;
+  return areaFromCdd(book.classification, book.authorNationality) ?? book.area;
 }
 
 function matchesQuery(book: BookItem, query: string): boolean {

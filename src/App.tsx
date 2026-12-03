@@ -280,6 +280,41 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [day1Books, day2Books, isPanel, panelUnlocked, catalogLoaded, showNotice]);
 
+  // CDD 869: busca no servidor a nacionalidade dos autores ainda sem ela (BR = brasileira, PT = portuguesa).
+  // Os nomes já buscados ficam guardados no servidor (data/autores.json); uma troca no meio só refaz o pedido.
+  useEffect(() => {
+    if (!isPanel || !panelUnlocked || !catalogLoaded) return;
+    const firstAuthor = (b: BookItem) => formatPersonDisplay(b.authors.split(';')[0] ?? '');
+    const pending = [...day1Books, ...day2Books].filter(
+      (b) => b.authorNationality === undefined && /^[A-Za-z]*\s*869/.test(b.classification.trim())
+    );
+    const names = [...new Set(pending.map(firstAuthor).filter(Boolean))];
+    if (names.length === 0) return;
+    let cancelled = false;
+    fetch('/api/author-nationality', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-painel-senha': PANEL_PASSWORD },
+      body: JSON.stringify({ names }),
+    })
+      .then((res) => (res.ok ? res.json() : {}))
+      .then((found: Record<string, 'BR' | 'PT' | ''>) => {
+        if (cancelled || Object.keys(found).length === 0) return;
+        const apply = (books: BookItem[]) =>
+          books.map((b) => {
+            const nat = found[firstAuthor(b)];
+            return b.authorNationality === undefined && nat !== undefined ? { ...b, authorNationality: nat } : b;
+          });
+        setDay1Books(apply);
+        setDay2Books(apply);
+      })
+      .catch(() => {
+        // Sem internet: fica "Literatura em língua portuguesa" até a próxima vez
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [day1Books, day2Books, isPanel, panelUnlocked, catalogLoaded]);
+
   // "Publicar site": grava o catálogo atual e pede ao servidor os arquivos do site (e o envio ao GitHub).
   const [publishInfo, setPublishInfo] = useState<{ running: boolean; done: number; total: number } | null>(null);
   const handlePublish = async () => {

@@ -37,6 +37,8 @@ export interface BookItem {
   sourcesUsed?: string[];
   importedFromSpreadsheet?: boolean;
   enrichmentPending?: boolean;
+  // Nacionalidade do 1º autor pela Wikidata (BR/PT; '' = não achou). Separa a CDD 869.
+  authorNationality?: 'BR' | 'PT' | '';
 }
 
 export const CATALOG_BOOKS: BookItem[] = [
