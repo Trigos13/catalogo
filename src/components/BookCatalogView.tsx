@@ -30,6 +30,7 @@ import {
   type FacetKey,
   bookArea,
   bookSummary,
+  bookAuthors,
   computeCatalogFacets,
   countActiveFilters,
   countAllMatchingBooks,
@@ -68,14 +69,14 @@ interface BookCatalogViewProps {
   participantView?: boolean;
 }
 
-const BookCover: React.FC<{ book: BookItem; large?: boolean }> = ({ book, large }) => {
+const BookCover: React.FC<{ book: BookItem; large?: boolean; small?: boolean }> = ({ book, large, small }) => {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const showImage = Boolean(book.coverUrl) && failedUrl !== book.coverUrl;
 
   return (
     <div
       className={`relative shrink-0 overflow-hidden select-none ${
-        large ? 'w-28 sm:w-52' : 'w-24 sm:w-48'
+        small ? 'w-16' : large ? 'w-28 sm:w-52' : 'w-24 sm:w-48'
       } ${showImage ? '' : 'aspect-[4/5] bg-[#c8c8c8] border-4 border-[#bdbdbd]'}`}
     >
       {showImage && book.coverUrl ? (
@@ -128,6 +129,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
   const [coverInputErr, setCoverInputErr] = useState<string | null>(null);
   const [dossierCache, setDossierCache] = useState<Record<string, BookDossierData>>({});
   const [isLoadingDossier, setIsLoadingDossier] = useState(false);
+  const [isFichaOpen, setIsFichaOpen] = useState(false);
 
   const visibleBooks = useMemo(
     () => filterAndSortBooks(books, filters),
@@ -436,10 +438,37 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
       {selectedBook ? (
         <article
           data-testid="book-detail-view"
-          className="space-y-4"
+          className="flex flex-col gap-4 sm:block sm:space-y-4"
         >
+          {/* Celular: o essencial no topo (capa, título, autor, edição e chamada); a ficha completa abre ao tocar. */}
+          <div className="sm:hidden order-1 space-y-3" data-parte="Ficha técnica">
+            <button
+              type="button"
+              onClick={handleBackToList}
+              className="inline-flex items-center gap-1.5 min-h-[40px] text-sm text-blue-700 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span>Voltar à lista</span>
+            </button>
+            <div className="flex items-start gap-3">
+              <div className="shrink-0">
+                <BookCover book={selectedBook} small />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-xl font-normal text-slate-900 leading-snug">{selectedBook.title}</h2>
+                <p className="mt-1 text-sm text-slate-700">{bookAuthors(selectedBook).join(', ') || selectedBook.authors}</p>
+                <p className="mt-0.5 text-sm text-slate-500">
+                  {[selectedBook.publisher, selectedBook.year, selectedBook.physicalDesc].filter(Boolean).join(' · ')}
+                </p>
+                <p className="mt-2 inline-block px-2 py-0.5 rounded-md bg-blue-50 text-xs font-medium text-blue-800 tabular-nums">
+                  Chamada {selectedBook.classification}
+                </p>
+              </div>
+            </div>
+          </div>
+
           {/* Breadcrumb + Back */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <div className="hidden sm:flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
             <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
@@ -465,9 +494,25 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
           </div>
 
           {/* Book Technical Sheet Card (NO etiquetas, NO Reservar) */}
-          <div data-parte="Ficha técnica">
-            <div className="flex flex-col sm:flex-row items-start gap-5 sm:gap-6">
-              <div className="space-y-2.5 shrink-0">
+          <div data-parte="Ficha técnica" className="order-3 sm:order-none">
+            <button
+              type="button"
+              aria-expanded={isFichaOpen}
+              onClick={() => {
+                setIsFichaOpen((v) => !v);
+                onTrackCatalogEvent(isFichaOpen ? 'Recolheu painel' : 'Abriu painel', selectedBook.title, 'Ficha técnica completa');
+              }}
+              className="sm:hidden w-full min-h-[52px] px-5 py-3.5 bg-slate-50/70 border border-slate-200 rounded-2xl flex items-center justify-between gap-3 text-left cursor-pointer"
+            >
+              <span className="text-sm font-semibold text-slate-900">Ficha técnica completa</span>
+              {isFichaOpen ? (
+                <ChevronUp className="w-4 h-4 text-slate-500" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-500" aria-hidden="true" />
+              )}
+            </button>
+            <div className={`${isFichaOpen ? 'flex mt-2' : 'hidden'} sm:flex flex-col sm:flex-row items-start gap-5 sm:gap-6`}>
+              <div className="hidden sm:block space-y-2.5 shrink-0">
                 <BookCover book={selectedBook} large />
                 {!participantView && (
                 <button
@@ -723,7 +768,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
           </div>
 
           {/* Collapsible Resumo Section (NO Exemplares) */}
-          <section data-parte="Resumo" className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden">
+          <section data-parte="Resumo" className="order-2 sm:order-none bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden">
             <button
               type="button"
               aria-expanded={isDetailSummaryOpen}
@@ -752,6 +797,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
             )}
           </section>
 
+          <div className="order-4 sm:order-none">
           <BookDossierPanels
             book={selectedBook}
             catalogBooks={books}
@@ -770,6 +816,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
             onTrackCatalogEvent={onTrackCatalogEvent}
             onSaveSamplePdf={participantView ? undefined : onSaveSamplePdf}
           />
+          </div>
         </article>
       ) : (
         <div className="flex flex-col lg:flex-row items-start gap-6">
@@ -785,7 +832,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
             onClearFilters={handleClearFilters}
           />
 
-          <div className="flex-1 min-w-0 w-full space-y-4">
+          <div className="flex-1 min-w-0 w-full space-y-0 sm:space-y-4">
             {/* Spreadsheet banner when imported spreadsheet books are loaded on Dia 1 or Dia 2 */}
             {!participantView && books.length > 0 && (
                 <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
@@ -886,12 +933,32 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                     key={book.id}
                     data-testid={`book-card-${book.id}`}
                     data-livro-na-lista={book.id}
-                    className="flex items-start gap-4 sm:gap-6"
+                    className="sm:flex items-start gap-4 sm:gap-6"
                   >
-                    <BookCover book={book} />
+                    {/* Celular: cartão compacto (3 a 4 livros por tela); o cartão inteiro abre o livro. */}
+                    <button
+                      type="button"
+                      onClick={() => handleOpenBook(book)}
+                      className="sm:hidden w-full flex items-start gap-3 py-3 border-b border-slate-200 text-left cursor-pointer"
+                    >
+                      <BookCover book={book} small />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-base font-medium text-slate-900 leading-snug">{book.title}</span>
+                        <span className="block mt-0.5 text-sm text-slate-600">
+                          {bookAuthors(book).join(', ') || book.authors} · {book.year}
+                        </span>
+                        <span className="mt-1 text-sm text-[#464646] leading-snug line-clamp-2">
+                          {bookSummary(book) || 'Resumo não disponível no acervo.'}
+                        </span>
+                      </span>
+                    </button>
+
+                    <div className="hidden sm:block">
+                      <BookCover book={book} />
+                    </div>
 
                     {/* Cartão no estilo BNWeb: sombra leve, rótulos em negrito e valor recuado na linha de baixo */}
-                    <div className="min-w-0 flex-1 bg-white shadow-xs p-4 sm:p-5 space-y-3">
+                    <div className="hidden sm:block min-w-0 flex-1 bg-white shadow-xs p-4 sm:p-5 space-y-3">
                       <div>
                         <h3 className="text-xl sm:text-2xl font-normal text-slate-800 leading-snug">
                           <button
@@ -980,7 +1047,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                   handleChangePageSize(next);
                   onTrackCatalogEvent('Mostrou mais livros', 'Catálogo', `${visibleBooks.length} → ${Math.min(next, totalMatching)} de ${totalMatching}`);
                 }}
-                className="w-full min-h-[48px] inline-flex items-center justify-center px-6 text-base uppercase text-blue-700 bg-white border border-blue-700 hover:bg-blue-50 transition-colors cursor-pointer"
+                className="w-full mt-4 min-h-[48px] inline-flex items-center justify-center px-6 text-base uppercase text-blue-700 bg-white border border-blue-700 hover:bg-blue-50 transition-colors cursor-pointer"
               >
                 Mostrar mais livros ({totalMatching - visibleBooks.length})
               </button>

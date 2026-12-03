@@ -496,10 +496,12 @@ export default function App() {
       }
       const partsOnScreen =
         nextStatus === 'active'
-          ? [...document.querySelectorAll('[data-parte]')].filter((el) => {
+          ? [...new Set([...document.querySelectorAll('[data-parte]')].filter((el) => {
+              // Seção fechada (só o título na tela) não está sendo lida.
+              if (el.querySelector(':scope > button[aria-expanded="false"]')) return false;
               const { px, h } = visiblePx(el);
               return h > 0 && (px >= viewH * 0.4 || px >= h * 0.6);
-            }).map((el) => el.getAttribute('data-parte')!)
+            }).map((el) => el.getAttribute('data-parte')!))]
           : [];
 
       setLogs((prev) =>
@@ -1064,8 +1066,8 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-10 pt-4 pb-24 md:pb-8 space-y-4 sm:space-y-5">
-        {/* Trilha no estilo BNWeb: Home / página atual */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        {/* Trilha no estilo BNWeb: Home / página atual (no celular do leitor só ocupa espaço) */}
+        <div className={`${isResearcher ? 'flex' : 'hidden sm:flex'} flex-col sm:flex-row sm:items-center justify-between gap-2`}>
           <div>
             <h1 className="text-sm text-slate-900">
               <button

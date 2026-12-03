@@ -16,6 +16,8 @@ import {
   isTitleCompatible,
   mapAreaToWikipediaGenre,
   subjectsInPortuguese,
+  unwrapScanLines,
+  dropWikisourceHeader,
   parseGoogleViewApiScript,
   parseWikipediaPlainSections,
   pickPublicArchivePdf,
@@ -65,7 +67,7 @@ async function probeImageUrl(url: string, minBytes = 1200): Promise<boolean> {
         'User-Agent':
           'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       },
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) return false;
     const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
@@ -126,7 +128,7 @@ async function queryGoogleBooksFeed(q: string, maxResults = 8): Promise<GoogleFe
 async function fetchGoogleViewApiInfo(bibKey: string): Promise<GoogleViewApiEntry | null> {
   try {
     const url = `https://books.google.com/books?jscmd=viewapi&bibkeys=${encodeURIComponent(bibKey)}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(4500) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
     if (!res.ok) return null;
     const text = await res.text();
     return parseGoogleViewApiScript(text, bibKey);
@@ -462,7 +464,7 @@ async function fetchWikiSummary(
     const url = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(slug)}`;
     const res = await fetch(url, {
       headers: WIKI_HEADERS,
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) return null;
     const data = await res.json();
@@ -542,7 +544,7 @@ async function searchWikiTitle(lang: 'pt' | 'en', query: string): Promise<string
     const url = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&srlimit=3&format=json`;
     const res = await fetch(url, {
       headers: WIKI_HEADERS,
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) return null;
     const data = await res.json();
@@ -842,7 +844,7 @@ async function resolveWikisourceSample(
     )}&prop=info|categories&inprop=url&format=json`;
     const res = await fetch(queryUrl, {
       headers: WIKI_HEADERS,
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) return {};
     const data = await res.json();
@@ -863,7 +865,7 @@ async function resolveWikisourceSample(
     // Fetch Chapter I parse + verify PDF availability in parallel
     const chapterCandidates = [`${pageTitle}/I`, `${pageTitle}/Capítulo I`, pageTitle];
     const [pdfHead, chapterRes] = await Promise.all([
-      fetch(pdfUrl, { method: 'HEAD', headers: WIKI_HEADERS, signal: AbortSignal.timeout(4500) }).catch(
+      fetch(pdfUrl, { method: 'HEAD', headers: WIKI_HEADERS, signal: AbortSignal.timeout(10000) }).catch(
         () => null
       ),
       (async () => {
@@ -874,13 +876,13 @@ async function resolveWikisourceSample(
             )}&prop=text&format=json`;
             const pRes = await fetch(pUrl, {
               headers: WIKI_HEADERS,
-              signal: AbortSignal.timeout(4500),
+              signal: AbortSignal.timeout(10000),
             });
             if (!pRes.ok) continue;
             const pJson = await pRes.json();
             const html = pJson?.parse?.text?.['*'];
             if (typeof html === 'string' && html.length > 80) {
-              const cleaned = stripHtmlToParagraphs(html, 900);
+              const cleaned = unwrapScanLines(stripHtmlToParagraphs(dropWikisourceHeader(html), 900));
               if (cleaned.length >= 120) {
                 return {
                   heading:
@@ -1293,7 +1295,7 @@ async function startServer() {
   const publicDir = path.resolve(__dirname, 'public');
   // Mesma regra de src/utils/site.ts (dossierFileName).
   // Suba este número quando a busca dos dados mudar: o próximo "Publicar site" refaz todos os livros.
-  const DOSSIE_VERSAO = 2;
+  const DOSSIE_VERSAO = 3;
   const dossierFileName = (bookId: string) => `${bookId.replace(/[^\w-]/g, '_')}.json`;
   let publishState = { running: false, done: 0, total: 0, message: '', ok: true };
 

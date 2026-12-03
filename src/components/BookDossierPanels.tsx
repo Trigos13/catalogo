@@ -79,12 +79,10 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
   onFilterByAuthor,
   onTrackCatalogEvent,
 }) => {
-  const [openPanels, setOpenPanels] = useState<Record<string, boolean>>({
-    sample: true,
-    author: true,
-    story: true,
-    context: true,
-    genre: true,
+  // No celular as seções começam fechadas (abrem ao tocar); no computador, abertas.
+  const [openPanels, setOpenPanels] = useState<Record<string, boolean>>(() => {
+    const open = !window.matchMedia('(max-width: 639px)').matches;
+    return { sample: open, author: open, story: open, context: open, genre: open };
   });
   const togglePanel = (key: string, label: string) => {
     const next = !openPanels[key];

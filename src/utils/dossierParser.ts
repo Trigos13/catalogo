@@ -625,3 +625,28 @@ export function subjectsInPortuguese(list: unknown): string[] {
   }
   return out;
 }
+
+// Trecho do Wikisource vem com cada linha da página digitalizada como um parágrafo:
+// junta em parágrafos de prosa. Poema (versos curtos) fica como está.
+export function unwrapScanLines(text: string): string {
+  const lines = text.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length < 3) return text;
+  const avg = lines.reduce((sum, l) => sum + l.length, 0) / lines.length;
+  if (avg < 40) return text;
+  const pars: string[] = [];
+  for (const line of lines) {
+    const prev = pars[pars.length - 1];
+    const startsNew = /^[—–-]/.test(line) || (prev !== undefined && /[.!?»"”:]$/.test(prev) && /^[A-ZÀ-Ú]/.test(line));
+    if (prev === undefined || startsNew) pars.push(line);
+    else pars[pars.length - 1] = `${prev} ${line}`;
+  }
+  return pars.join('\n\n');
+}
+
+// O cabeçalho de navegação do Wikisource ("Do livro →", número da página) não é texto do livro.
+export function dropWikisourceHeader(html: string): string {
+  const i = html.indexOf('navigationHeader');
+  if (i === -1) return html;
+  const p = html.indexOf('<p', i);
+  return p === -1 ? html : html.slice(p);
+}
