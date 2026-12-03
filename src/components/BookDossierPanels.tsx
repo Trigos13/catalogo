@@ -8,6 +8,7 @@ import {
 import type { BookItem } from '../data/books';
 import type { DayId } from '../types/monitoring';
 import { findConnectedCatalogBooks } from '../utils/authorConnections';
+import { bookArea } from '../utils/catalog';
 import {
   type BookDossierCarouselItem,
   type BookDossierData,
@@ -118,7 +119,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
     themes: [],
   };
   const genreInfo = dossier?.genreInfo ?? {
-    name: book.area,
+    name: bookArea(book),
     relatedBooks: [],
   };
   const sourcesChecked = dossier?.sourcesChecked ?? [];
@@ -144,7 +145,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
   );
   // Só livros do próprio acervo, nunca de sites de fora.
   const relatedCatalogBooks = catalogBooks
-    .filter((b) => b.id !== book.id && b.area && b.area === book.area)
+    .filter((b) => b.id !== book.id && bookArea(b) === bookArea(book))
     .slice(0, 8);
   const hasGenrePanel = !isDay2 && Boolean(
     (dossier && genreInfo.description) || relatedCatalogBooks.length > 0

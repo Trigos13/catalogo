@@ -39,6 +39,38 @@ export const DEFAULT_CATALOG_FILTERS: CatalogFiltersState = {
   units: [],
 };
 
+// Área pela CDD da chamada (ex.: "869 C314m"). Sem CDD reconhecível, fica a área gravada no livro.
+const CDD_LITERATURAS: Record<string, string> = {
+  '81': 'Literatura norte-americana',
+  '82': 'Literatura inglesa',
+  '83': 'Literatura alemã',
+  '84': 'Literatura francesa',
+  '85': 'Literatura italiana',
+  '86': 'Literatura espanhola',
+  '87': 'Literatura latina',
+  '88': 'Literatura grega',
+  '89': 'Outras literaturas',
+};
+const CDD_CLASSES = [
+  'Generalidades', 'Filosofia e psicologia', 'Religião', 'Ciências sociais', 'Linguagem',
+  'Ciências naturais e matemática', 'Tecnologia', 'Artes e lazer', 'Literatura', 'História e geografia',
+];
+
+export function areaFromCdd(classification?: string): string | null {
+  const m = String(classification ?? '').trim().match(/^([A-Za-z]*)\s*(\d{3})/);
+  if (!m) return null;
+  const [, prefix, cdd] = m;
+  let area: string;
+  if (cdd.startsWith('869')) area = 'Literatura portuguesa ou brasileira';
+  else if (cdd[0] === '8') area = CDD_LITERATURAS[cdd.slice(0, 2)] ?? 'Literatura';
+  else area = CDD_CLASSES[Number(cdd[0])];
+  return /^J$/i.test(prefix) ? `${area} (infantojuvenil)` : area;
+}
+
+export function bookArea(book: BookItem): string {
+  return areaFromCdd(book.classification) ?? book.area;
+}
+
 function matchesQuery(book: BookItem, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
@@ -56,7 +88,7 @@ function matchesQuery(book: BookItem, query: string): boolean {
     book.isbn.toLowerCase().includes(q) ||
     book.classification.toLowerCase().includes(q) ||
     book.documentType.toLowerCase().includes(q) ||
-    book.area.toLowerCase().includes(q)
+    bookArea(book).toLowerCase().includes(q)
   );
 }
 
@@ -72,7 +104,7 @@ function matchesFacetSelections(
     if (!filters.years.includes(book.year)) return false;
   }
   if (omitKey !== 'areas' && filters.areas.length > 0) {
-    if (!filters.areas.includes(book.area)) return false;
+    if (!filters.areas.includes(bookArea(book))) return false;
   }
   if (omitKey !== 'languages' && filters.languages.length > 0) {
     if (!filters.languages.includes(book.language)) return false;
@@ -138,7 +170,7 @@ const FACET_DEFINITIONS: Array<{
   {
     key: 'areas',
     label: 'Áreas',
-    getValue: (b) => b.area,
+    getValue: bookArea,
   },
   {
     key: 'languages',

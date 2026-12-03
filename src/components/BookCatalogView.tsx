@@ -29,6 +29,7 @@ import {
   type CatalogPageSize,
   type CatalogSortOption,
   type FacetKey,
+  bookArea,
   computeCatalogFacets,
   countActiveFilters,
   countAllMatchingBooks,
@@ -166,7 +167,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
       title: selectedBook.title,
       author: selectedBook.authors,
       isbn: selectedBook.isbn === 'Não informado' ? '' : selectedBook.isbn,
-      area: selectedBook.area,
+      area: bookArea(selectedBook),
       documentType: selectedBook.documentType,
     });
 
