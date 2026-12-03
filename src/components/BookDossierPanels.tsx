@@ -25,7 +25,10 @@ interface BookDossierPanelsProps {
   onSaveSamplePdf?: (bookId: string, pdfUrl: string | undefined) => void;
 }
 
-const MiniBookCard: React.FC<{ item: BookDossierCarouselItem }> = ({ item }) => {
+const MiniBookCard: React.FC<{ item: BookDossierCarouselItem; onClick?: () => void }> = ({
+  item,
+  onClick,
+}) => {
   const [imgFailed, setImgFailed] = useState(false);
 
   const inner = (
@@ -56,7 +59,13 @@ const MiniBookCard: React.FC<{ item: BookDossierCarouselItem }> = ({ item }) => 
     </div>
   );
 
-  return inner;
+  return onClick ? (
+    <button type="button" onClick={onClick} className="text-left shrink-0 snap-start cursor-pointer">
+      {inner}
+    </button>
+  ) : (
+    inner
+  );
 };
 
 export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
@@ -117,8 +126,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
 
   const hasAuthorPanel = Boolean(
     hasLocalConnections ||
-      authorProfile.bio ||
-      authorProfile.otherBooks.length > 0
+      authorProfile.bio
   );
   const hasStoryPanel = !isDay2 && Boolean(
     dossier &&
@@ -134,8 +142,12 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
     dossier &&
       (bookContext.wikiSummary || bookContext.themesText || bookContext.receptionText)
   );
+  // Só livros do próprio acervo, nunca de sites de fora.
+  const relatedCatalogBooks = catalogBooks
+    .filter((b) => b.id !== book.id && b.area && b.area === book.area)
+    .slice(0, 8);
   const hasGenrePanel = !isDay2 && Boolean(
-    dossier && (genreInfo.description || genreInfo.relatedBooks.length > 0)
+    (dossier && genreInfo.description) || relatedCatalogBooks.length > 0
   );
 
   return (
@@ -352,22 +364,6 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
                 </div>
               )}
 
-              {authorProfile.otherBooks.length > 0 && (
-                <div className="space-y-3">
-                  <h3 className="text-xs sm:text-sm font-semibold text-slate-900">
-                    Outros livros de {authorProfile.name} (Google Books)
-                  </h3>
-                  <div
-                    className="flex gap-3 overflow-x-auto pb-2 snap-x"
-                    tabIndex={0}
-                    aria-label={`Carrossel de outros livros de ${authorProfile.name}`}
-                  >
-                    {authorProfile.otherBooks.map((item) => (
-                      <MiniBookCard key={`${item.title}-${item.isbn ?? ''}`} item={item} />
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </section>
@@ -533,18 +529,30 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
                 </div>
               )}
 
-              {genreInfo.relatedBooks.length > 0 && (
+              {relatedCatalogBooks.length > 0 && (
                 <div className="space-y-3">
                   <h3 className="text-xs sm:text-sm font-semibold text-slate-900">
-                    Livros relacionados para ler em seguida
+                    Do mesmo gênero neste acervo
                   </h3>
                   <div
                     className="flex gap-3 overflow-x-auto pb-2 snap-x"
                     tabIndex={0}
                     aria-label="Carrossel de livros relacionados"
                   >
-                    {genreInfo.relatedBooks.map((item) => (
-                      <MiniBookCard key={`${item.title}-${item.isbn ?? ''}`} item={item} />
+                    {relatedCatalogBooks.map((related) => (
+                      <MiniBookCard
+                        key={related.id}
+                        item={{
+                          title: related.title,
+                          authors: related.authors,
+                          year: related.year ? String(related.year) : undefined,
+                          coverUrl: related.coverUrl,
+                        }}
+                        onClick={() => {
+                          onSelectBook?.(related.id);
+                          window.scrollTo({ top: 0, behavior: 'auto' });
+                        }}
+                      />
                     ))}
                   </div>
                 </div>
