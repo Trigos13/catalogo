@@ -694,18 +694,6 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                     </>
                   )}
 
-                  {activeDossier?.openLibraryDetails.ratingAverage && (
-                    <>
-                      <dt className="font-semibold text-slate-600">Avaliação:</dt>
-                      <dd className="text-slate-900 tabular-nums">
-                        {activeDossier.openLibraryDetails.ratingAverage} / 5
-                        {activeDossier.openLibraryDetails.ratingCount
-                          ? ` (${activeDossier.openLibraryDetails.ratingCount} leitores na Open Library)`
-                          : ''}
-                      </dd>
-                    </>
-                  )}
-
                   {selectedBook.coverSource && (
                     <>
                       <dt className="font-semibold text-slate-600">Origem da Capa:</dt>
