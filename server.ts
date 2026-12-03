@@ -15,6 +15,7 @@ import {
   isLikelyBookOrAuthorWikiMatch,
   isTitleCompatible,
   mapAreaToWikipediaGenre,
+  subjectsInPortuguese,
   parseGoogleViewApiScript,
   parseWikipediaPlainSections,
   pickPublicArchivePdf,
@@ -24,6 +25,7 @@ import {
   type BookSamplePdfLink,
   type GoogleViewApiEntry,
 } from './src/utils/dossierParser.ts';
+import { bookArea } from './src/utils/catalog.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -794,9 +796,9 @@ async function fetchOpenLibraryRichSearch(
             : undefined,
         firstSentence: preferredSentence,
         characters: Array.isArray(doc.person) ? doc.person.slice(0, 10) : [],
-        places: Array.isArray(doc.place) ? doc.place.slice(0, 8) : [],
-        timePeriods: Array.isArray(doc.time) ? doc.time.slice(0, 6) : [],
-        themes: Array.isArray(doc.subject) ? doc.subject.slice(0, 10) : [],
+        places: subjectsInPortuguese(doc.place).slice(0, 8),
+        timePeriods: subjectsInPortuguese(doc.time).slice(0, 6),
+        themes: subjectsInPortuguese(doc.subject).slice(0, 10),
         ratingAverage:
           typeof doc.ratings_average === 'number'
             ? Math.round(doc.ratings_average * 10) / 10
@@ -1290,6 +1292,8 @@ async function startServer() {
   // (GitHub Pages) e, se a pasta for um repositório git, envia ao GitHub.
   const publicDir = path.resolve(__dirname, 'public');
   // Mesma regra de src/utils/site.ts (dossierFileName).
+  // Suba este número quando a busca dos dados mudar: o próximo "Publicar site" refaz todos os livros.
+  const DOSSIE_VERSAO = 2;
   const dossierFileName = (bookId: string) => `${bookId.replace(/[^\w-]/g, '_')}.json`;
   let publishState = { running: false, done: 0, total: 0, message: '', ok: true };
 
@@ -1322,17 +1326,17 @@ async function startServer() {
         const file = path.join(dossierDir, dossierFileName(b.id));
         try {
           // shortcut: o arquivo de um livro já publicado é reaproveitado; se mudar título/ISBN, apague public/dossie/<id>.json.
-          let dossier: any;
-          if (fs.existsSync(file)) {
-            dossier = JSON.parse(fs.readFileSync(file, 'utf8'));
-          } else {
+          let dossier: any = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+          // Arquivo de uma versão antiga da busca é refeito (ex.: biografias mais completas).
+          if (dossier?.versao !== DOSSIE_VERSAO) {
             dossier = await handleBookDossier({
               title: String(b.title ?? ''),
               author: String(b.authors ?? ''),
               isbn: sanitizeIsbn(String(b.isbn ?? '')),
-              area: String(b.area ?? ''),
+              area: bookArea(b),
               documentType: String(b.documentType ?? ''),
             });
+            dossier = { ...dossier, versao: DOSSIE_VERSAO };
             fs.writeFileSync(file, JSON.stringify(dossier));
           }
           const cover = dossier?.extraCatalogFields?.primaryCoverUrl;

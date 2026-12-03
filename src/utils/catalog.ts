@@ -81,6 +81,15 @@ export function bookArea(book: BookItem): string {
   return areaFromCdd(book.classification, book.authorNationality) ?? book.area;
 }
 
+// Resumo que pode aparecer no site: some o aviso da importação e o texto em inglês.
+export function bookSummary(book: BookItem): string {
+  const s = (book.summary ?? '').trim();
+  if (!s || book.summarySource === 'Planilha Importada') return '';
+  const en = (s.match(/\b(the|and|of|is|was|with|his|her|this|an|includes|collection|novel)\b/gi) ?? []).length;
+  const pt = (s.match(/\b(de|que|o|e|um|uma|não|com|para|em|sua|seu|do|da|os|as)\b/gi) ?? []).length;
+  return en > pt ? '' : s;
+}
+
 export function bookAuthors(book: BookItem): string[] {
   return extractPeopleFromBook(book).authors.map((a) => a.displayName);
 }

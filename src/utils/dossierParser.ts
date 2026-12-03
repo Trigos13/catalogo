@@ -477,6 +477,20 @@ export function mapAreaToWikipediaGenre(area?: string, documentType?: string): {
       googleSubject: 'Science Fiction',
     };
   }
+  if (combined.includes('literatura portuguesa')) {
+    return {
+      displayName: 'Literatura Portuguesa',
+      wikiCandidates: ['Literatura de Portugal', 'Literatura'],
+      googleSubject: 'Portuguese literature',
+    };
+  }
+  if (combined.includes('língua portuguesa')) {
+    return {
+      displayName: 'Literatura em Língua Portuguesa',
+      wikiCandidates: ['Literatura em língua portuguesa', 'Literatura'],
+      googleSubject: 'Portuguese literature',
+    };
+  }
   if (combined.includes('literatura brasileira')) {
     return {
       displayName: 'Literatura Brasileira',
@@ -485,9 +499,11 @@ export function mapAreaToWikipediaGenre(area?: string, documentType?: string): {
     };
   }
 
+  // Área em inglês (ex.: "Fiction") buscava a página errada na Wikipédia (um álbum de metal).
+  const ptArea = area && !looksEnglish(area) ? area : undefined;
   return {
-    displayName: area || 'Literatura Geral',
-    wikiCandidates: area ? [area, 'Literatura'] : ['Literatura'],
+    displayName: ptArea || 'Literatura Geral',
+    wikiCandidates: ptArea ? [ptArea, 'Literatura'] : ['Literatura'],
     googleSubject: 'Fiction',
   };
 }
@@ -570,3 +586,42 @@ export function isTitleCompatible(expectedTitle?: string, candidateTitle?: strin
   return overlap / Math.min(wordsA.length, wordsB.size) >= 0.4;
 }
 
+
+// Assuntos da Open Library vêm em inglês: traduz os comuns e tira o resto (o site é só em português).
+const EN_PT: Record<string, string> = {
+  fiction: 'Ficção', poetry: 'Poesia', 'short stories': 'Contos', drama: 'Teatro',
+  'brazilian literature': 'Literatura brasileira', 'portuguese literature': 'Literatura portuguesa',
+  'brazilian fiction': 'Ficção brasileira', 'brazilian poetry': 'Poesia brasileira',
+  'brazilian drama': 'Teatro brasileiro', 'portuguese poetry': 'Poesia portuguesa',
+  'latin american literature': 'Literatura latino-americana', 'history and criticism': 'História e crítica',
+  'politics and government': 'Política e governo', 'christianity and politics': 'Cristianismo e política',
+  brazil: 'Brasil', 'rio de janeiro (brazil)': 'Rio de Janeiro', 'são paulo (brazil)': 'São Paulo',
+  'family life': 'Vida familiar', love: 'Amor', death: 'Morte', memory: 'Memória',
+  religious: 'Religião', religion: 'Religião', adultery: 'Adultério', jealousy: 'Ciúme',
+  'catholic church': 'Igreja Católica', catholics: 'Católicos', slavery: 'Escravidão',
+  marriage: 'Casamento', friendship: 'Amizade', childhood: 'Infância', violence: 'Violência',
+  'detective and mystery stories': 'Romance policial', 'romance fiction': 'Romance',
+  portugal: 'Portugal', 'salvador (bahia, brazil)': 'Salvador', 'bahia (brazil)': 'Bahia',
+};
+
+// Só fica o que tem cara de português (acento ou palavra como "de", "e", "do").
+const looksPortuguese = (s: string) =>
+  /[ãõçáéíóúâêô]/i.test(s) || /\b(de|da|do|das|dos|e|em|na|no)\b/i.test(s);
+
+const ENGLISH_WORDS =
+  /\b(the|and|of|in|on|by|for|with|fiction|literature|history|criticism|century|life|family|general|politics|government|stories|story|poetry|drama|translations?|english|brazilian|portuguese|american|juvenile|social|conditions|manners|customs|women|men|children|biography|accessible|protected|daisy|library|large type|novel|book|reading|level|brazil|works|essays|authors|writers)\b/i;
+
+export function looksEnglish(text: string): boolean {
+  return ENGLISH_WORDS.test(text);
+}
+
+export function subjectsInPortuguese(list: unknown): string[] {
+  if (!Array.isArray(list)) return [];
+  const out: string[] = [];
+  for (const raw of list) {
+    const s = String(raw).trim();
+    const pt = EN_PT[s.toLowerCase()] ?? (looksPortuguese(s) && !looksEnglish(s) ? s : '');
+    if (pt && !out.includes(pt)) out.push(pt);
+  }
+  return out;
+}

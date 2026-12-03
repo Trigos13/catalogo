@@ -29,6 +29,7 @@ import {
   type CatalogSortOption,
   type FacetKey,
   bookArea,
+  bookSummary,
   computeCatalogFacets,
   countActiveFilters,
   countAllMatchingBooks,
@@ -746,8 +747,8 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
 
             {isDetailSummaryOpen && (
               <div className="p-5 sm:p-6 border-t border-slate-100 space-y-3 text-sm sm:text-[15px] leading-relaxed text-slate-700">
-                <p>{selectedBook.summary}</p>
-                {selectedBook.summarySource && (
+                <p>{bookSummary(selectedBook) || 'Resumo não disponível no acervo.'}</p>
+                {bookSummary(selectedBook) && selectedBook.summarySource && (
                   <p className="text-xs text-slate-500">
                     Fonte: {selectedBook.summarySource}
                   </p>
@@ -879,7 +880,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
             ) : (
               visibleBooks.map((book) => {
                 const isExpanded = Boolean(expandedSummaries[book.id]);
-                const { preview, truncated } = truncateSummary(book.summary, 150);
+                const { preview, truncated } = truncateSummary(bookSummary(book) || 'Resumo não disponível no acervo.', 150);
                 const bookConnections = findConnectedCatalogBooks(book, books);
                 const totalConnected =
                   bookConnections.sameAuthorBooks.length +
@@ -933,7 +934,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                         <div>
                           <dt className="font-bold text-slate-800">Resumo:</dt>
                           <dd className="pl-6 sm:pl-9 text-[#464646] leading-relaxed">
-                            {isExpanded ? book.summary : preview}{' '}
+                            {isExpanded ? bookSummary(book) : preview}{' '}
                             {truncated && (
                               <button
                                 type="button"
