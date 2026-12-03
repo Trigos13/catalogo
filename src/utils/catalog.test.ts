@@ -50,7 +50,7 @@ test('computeCatalogFacets returns BNWeb groups with accurate counts', () => {
   const facets = computeCatalogFacets(CATALOG_BOOKS, DEFAULT_CATALOG_FILTERS);
   assert.deepEqual(
     facets.map((f) => f.label),
-    ['Tipos de Documentos', 'Ano', 'Áreas', 'Idiomas', 'Unidades']
+    ['Tipos de Documentos', 'Ano', 'Áreas', 'Autores', 'Idiomas', 'Unidades']
   );
 
   const years = facets.find((f) => f.key === 'years');

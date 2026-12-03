@@ -36,6 +36,7 @@ export const CatalogFilterPanel: React.FC<CatalogFilterPanelProps> = ({
     documentTypes: true,
     years: true,
     areas: true,
+    authors: true,
     languages: true,
     units: true,
   });

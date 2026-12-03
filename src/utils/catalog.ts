@@ -1,4 +1,5 @@
 import type { BookItem } from '../data/books';
+import { extractPeopleFromBook } from './authorConnections';
 
 export type CatalogSortOption = 'newest' | 'oldest' | 'title';
 export type CatalogPageSize = 12 | 24 | 48;
@@ -10,11 +11,12 @@ export interface CatalogFiltersState {
   documentTypes: string[];
   years: string[];
   areas: string[];
+  authors: string[];
   languages: string[];
   units: string[];
 }
 
-export type FacetKey = 'documentTypes' | 'years' | 'areas' | 'languages' | 'units';
+export type FacetKey = 'documentTypes' | 'years' | 'areas' | 'authors' | 'languages' | 'units';
 
 export interface FacetOption {
   value: string;
@@ -35,6 +37,7 @@ export const DEFAULT_CATALOG_FILTERS: CatalogFiltersState = {
   documentTypes: [],
   years: [],
   areas: [],
+  authors: [],
   languages: [],
   units: [],
 };
@@ -78,6 +81,10 @@ export function bookArea(book: BookItem): string {
   return areaFromCdd(book.classification, book.authorNationality) ?? book.area;
 }
 
+export function bookAuthors(book: BookItem): string[] {
+  return extractPeopleFromBook(book).authors.map((a) => a.displayName);
+}
+
 function matchesQuery(book: BookItem, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
@@ -112,6 +119,9 @@ function matchesFacetSelections(
   }
   if (omitKey !== 'areas' && filters.areas.length > 0) {
     if (!filters.areas.includes(bookArea(book))) return false;
+  }
+  if (omitKey !== 'authors' && filters.authors.length > 0) {
+    if (!bookAuthors(book).some((a) => filters.authors.includes(a))) return false;
   }
   if (omitKey !== 'languages' && filters.languages.length > 0) {
     if (!filters.languages.includes(book.language)) return false;
@@ -160,7 +170,7 @@ export function countAllMatchingBooks(
 const FACET_DEFINITIONS: Array<{
   key: FacetKey;
   label: string;
-  getValue: (book: BookItem) => string;
+  getValue: (book: BookItem) => string | string[];
   sortOptions?: (a: string, b: string) => number;
 }> = [
   {
@@ -180,6 +190,11 @@ const FACET_DEFINITIONS: Array<{
     getValue: bookArea,
   },
   {
+    key: 'authors',
+    label: 'Autores',
+    getValue: bookAuthors,
+  },
+  {
     key: 'languages',
     label: 'Idiomas',
     getValue: (b) => b.language,
@@ -196,7 +211,8 @@ export function computeCatalogFacets(
   filters: CatalogFiltersState
 ): FacetGroup[] {
   return FACET_DEFINITIONS.map((def) => {
-    const allValues = Array.from(new Set(books.map(def.getValue)));
+    const valuesOf = (b: BookItem) => [def.getValue(b)].flat();
+    const allValues = Array.from(new Set(books.flatMap(valuesOf)));
     const orderedValues = def.sortOptions
       ? [...allValues].sort(def.sortOptions)
       : [...allValues].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -207,7 +223,7 @@ export function computeCatalogFacets(
 
     const options: FacetOption[] = orderedValues.map((val) => ({
       value: val,
-      count: matchingBooks.filter((b) => def.getValue(b) === val).length,
+      count: matchingBooks.filter((b) => valuesOf(b).includes(val)).length,
       selected: filters[def.key].includes(val),
     }));
 
@@ -224,6 +240,7 @@ export function countActiveFilters(filters: CatalogFiltersState): number {
     filters.documentTypes.length +
     filters.years.length +
     filters.areas.length +
+    filters.authors.length +
     filters.languages.length +
     filters.units.length
   );

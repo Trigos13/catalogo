@@ -18,7 +18,6 @@ import {
 import type { BookItem } from '../data/books';
 import type { ActivityStatus, DayId } from '../types/monitoring';
 import {
-  buildAuthorConnectionClusters,
   findConnectedCatalogBooks,
 } from '../utils/authorConnections';
 import type { BookDossierData } from '../utils/dossierParser';
@@ -123,7 +122,6 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
   const [expandedSummaries, setExpandedSummaries] = useState<Record<string, boolean>>({});
   const [isDetailSummaryOpen, setIsDetailSummaryOpen] = useState(true);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
-  const [isConnectionsOpen, setIsConnectionsOpen] = useState(true);
   const [isEditingCover, setIsEditingCover] = useState(false);
   const [coverInput, setCoverInput] = useState('');
   const [coverInputErr, setCoverInputErr] = useState<string | null>(null);
@@ -143,10 +141,6 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
     [books, filters]
   );
   const activeFilterCount = countActiveFilters(filters);
-  const authorClusters = useMemo(
-    () => buildAuthorConnectionClusters(books),
-    [books]
-  );
 
   const selectedBook = useMemo(
     () => books.find((b) => b.id === selectedBookId) ?? null,
@@ -284,6 +278,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
       documentTypes: [],
       years: [],
       areas: [],
+      authors: [],
       languages: [],
       units: [],
     });
@@ -818,81 +813,6 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                 </div>
               )}
 
-            {/* Author Connections Map / Summary Card */}
-            {authorClusters.length > 0 && (
-              <section
-                aria-label="Conexões entre autores no acervo"
-                className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden"
-              >
-                <button
-                  type="button"
-                  aria-expanded={isConnectionsOpen}
-                  onClick={() => setIsConnectionsOpen((prev) => !prev)}
-                  className="w-full min-h-[46px] px-4 sm:px-5 py-2.5 bg-slate-50/70 hover:bg-slate-100/70 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-900">
-                    <Users className="w-4 h-4 text-blue-700 shrink-0" aria-hidden="true" />
-                    <span>
-                      Conexões entre autores no acervo ({authorClusters.length})
-                    </span>
-                  </span>
-                  {isConnectionsOpen ? (
-                    <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
-                  )}
-                </button>
-
-                {isConnectionsOpen && (
-                  <div className="p-4 sm:px-5 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {authorClusters.map((cluster) => (
-                      <div
-                        key={cluster.key}
-                        className="p-3 bg-slate-50/70 border border-slate-200/80 rounded-xl space-y-2"
-                      >
-                        <div>
-                          <div className="flex items-center gap-2 min-w-0">
-                            <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
-                              {cluster.displayName}
-                            </p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onChangeFilters({ ...filters, query: cluster.displayName });
-                              onTrackCatalogEvent(
-                                'Filtrou conexão de autor',
-                                'Catálogo',
-                                cluster.displayName
-                              );
-                            }}
-                            className="shrink-0 px-2 py-0.5 rounded-full border border-blue-200 bg-white text-[11px] font-semibold text-blue-700 hover:bg-blue-50 cursor-pointer"
-                          >
-                            Filtrar
-                          </button>
-                          </div>
-                          <p className="text-[11px] text-slate-500">
-                            {cluster.role} · {cluster.books.length} livros conectados
-                          </p>
-                        </div>
-                        <ul className="space-y-1 text-xs">
-                          {cluster.books.map((connectedBook) => (
-                            <li key={connectedBook.id}>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenBook(connectedBook, 'conexões entre autores')}
-                                className="text-left text-slate-700 hover:text-blue-700 hover:underline truncate w-full cursor-pointer"
-                              >
-                                • {connectedBook.title} ({connectedBook.year})
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}
 
             {books.length === 0 && participantView ? (
               <div className="bg-white shadow-xs p-8 text-center text-sm text-slate-600">
