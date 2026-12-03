@@ -77,6 +77,42 @@ function doPost(e) {
     .createTextOutput(JSON.stringify({ ok: true }))
     .setMimeType(ContentService.MimeType.JSON);
 }
+// Aba "Resumo": livros mais abertos e pesquisas mais feitas, somando os dois dias, sem as visitas de teste.
+// Atualiza sozinha ao abrir a planilha; com ela aberta, use o menu Pesquisa → Atualizar resumo.
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Pesquisa').addItem('Atualizar resumo', 'atualizarResumo').addToUi();
+  atualizarResumo();
+}
+
+function atualizarResumo() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const livros = {};
+  const pesquisas = {};
+  ['Dia 1', 'Dia 2'].forEach((nome) => {
+    const sheet = ss.getSheetByName(nome);
+    if (!sheet || sheet.getLastRow() < 2) return;
+    const [head, ...rows] = sheet.getDataRange().getValues();
+    const [acao, pagina, onde, teste] = ['acao', 'pagina', 'onde', 'teste'].map((k) => head.indexOf(k));
+    rows.forEach((r) => {
+      if (r[teste] === 'sim') return;
+      if (r[acao] === 'Abriu livro') livros[r[pagina]] = (livros[r[pagina]] || 0) + 1;
+      if (r[acao] === 'Pesquisou') {
+        const m = String(r[onde]).match(/^"(.*)"/);
+        const termo = (m ? m[1] : String(r[onde])).trim().toLowerCase();
+        if (termo) pesquisas[termo] = (pesquisas[termo] || 0) + 1;
+      }
+    });
+  });
+  const resumo = ss.getSheetByName('Resumo') || ss.insertSheet('Resumo');
+  resumo.clearContents();
+  const tabela = (coluna, titulo, contagem) => {
+    const lista = Object.entries(contagem).sort((a, b) => b[1] - a[1]);
+    resumo.getRange(1, coluna, lista.length + 1, 2).setValues([[titulo, 'Vezes'], ...lista]);
+  };
+  tabela(1, 'Livro mais aberto', livros);
+  tabela(4, 'Pesquisa', pesquisas);
+  resumo.getRange(1, 7, 2, 1).setValues([['Atualizado em'], [new Date()]]);
+}
 ```
 
 3. Clique no ícone de **disquete** (Salvar projeto), ou tecle **Ctrl+S**.
