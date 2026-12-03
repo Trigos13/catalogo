@@ -253,30 +253,25 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
                       <p className="text-xs font-medium text-slate-600">
                         Outros livros do mesmo autor neste catálogo ({connections.sameAuthorBooks.length}):
                       </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {connections.sameAuthorBooks.map(({ book: related, sharedNames }) => (
-                          <button
+                      <div
+                        className="flex gap-3 overflow-x-auto pb-2 snap-x"
+                        tabIndex={0}
+                        aria-label={`Carrossel de outros livros de ${primaryAuthorDisplay}`}
+                      >
+                        {connections.sameAuthorBooks.map(({ book: related }) => (
+                          <MiniBookCard
                             key={related.id}
-                            type="button"
+                            item={{
+                              title: related.title,
+                              authors: related.authors,
+                              year: related.year ? String(related.year) : undefined,
+                              coverUrl: related.coverUrl,
+                            }}
                             onClick={() => {
                               onSelectBook?.(related.id);
                               window.scrollTo({ top: 0, behavior: 'auto' });
                             }}
-                            className="text-left p-3 bg-white border border-slate-200 hover:border-blue-700 rounded-xl transition-colors flex items-start gap-3 cursor-pointer"
-                          >
-                            <div className="min-w-0 flex-1 space-y-0.5">
-                              <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
-                                {related.title}
-                              </p>
-                              <p className="text-[11px] text-slate-600 truncate">
-                                Autor conectado: {sharedNames.join(', ')}
-                              </p>
-                              <p className="text-[11px] text-slate-500 font-mono tabular-nums">
-                                Cód. {related.code} · {related.year}
-                                {related.classification ? ` · ${related.classification}` : ''}
-                              </p>
-                            </div>
-                          </button>
+                          />
                         ))}
                       </div>
                     </div>
