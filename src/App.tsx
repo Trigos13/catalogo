@@ -267,10 +267,14 @@ export default function App() {
     };
   }, [isPanel, panelUnlocked]);
 
+  const lastCatalogSaveRef = useRef(Date.now());
   useEffect(() => {
     if (!isPanel || !panelUnlocked || !catalogLoaded) return;
-    // Espera as mudanças pararem (a busca nos portais completa vários livros seguidos).
+    // Espera as mudanças pararem (a busca nos portais completa vários livros seguidos),
+    // mas grava pelo menos a cada 20 s, para não perder a busca se o painel fechar no meio.
+    const waited = Date.now() - lastCatalogSaveRef.current;
     const timer = window.setTimeout(() => {
+      lastCatalogSaveRef.current = Date.now();
       fetch('/api/catalog', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'x-painel-senha': PANEL_PASSWORD },
@@ -280,7 +284,7 @@ export default function App() {
           if (!res.ok) throw new Error(String(res.status));
         })
         .catch(() => showNotice('Não consegui salvar o catálogo no servidor; os celulares não vão ver esta mudança.'));
-    }, 1500);
+    }, waited > 20000 ? 0 : 1500);
     return () => window.clearTimeout(timer);
   }, [day1Books, day2Books, isPanel, panelUnlocked, catalogLoaded, showNotice]);
 
@@ -759,6 +763,22 @@ export default function App() {
     },
     [showNotice, updateBookInLists]
   );
+
+  // Ao abrir o painel, retoma a busca dos livros que ficaram pendentes (painel fechado ou recarregado no meio).
+  const resumedEnrichmentRef = useRef(false);
+  useEffect(() => {
+    if (!isPanel || !panelUnlocked || !catalogLoaded || resumedEnrichmentRef.current) return;
+    resumedEnrichmentRef.current = true;
+    const seen = new Set<string>();
+    const pending = [...day1Books, ...day2Books].filter((b) => {
+      if (!b.enrichmentPending || seen.has(b.id)) return false;
+      seen.add(b.id);
+      return true;
+    });
+    if (pending.length === 0) return;
+    showNotice(`Retomando a busca de capa e resumo de ${pending.length} livro(s) pendente(s)...`);
+    void enrichImportedBooks(pending);
+  }, [isPanel, panelUnlocked, catalogLoaded, day1Books, day2Books, enrichImportedBooks, showNotice]);
 
   const handleVisitPage = (page: string, sectionOverride?: string) => {
     const normalized = normalizePageName(page);
