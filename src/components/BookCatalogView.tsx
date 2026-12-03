@@ -799,17 +799,12 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
 
           <div className="flex-1 min-w-0 w-full space-y-4">
             {/* Spreadsheet banner when imported spreadsheet books are loaded on Dia 1 or Dia 2 */}
-            {!participantView &&
-              books.length > 0 &&
-              (activeDay === 'day2' || books.some((b) => b.importedFromSpreadsheet)) && (
+            {!participantView && books.length > 0 && (
                 <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
                   <span>
-                    {activeDay === 'day1' ? 'Dia 1' : 'Dia 2'} exibindo{' '}
-                    {books.every((b) => b.importedFromSpreadsheet)
-                      ? 'exclusivamente '
-                      : 'com '}
-                    os <strong className="text-slate-900">{books.length}</strong> livro(s) da
-                    planilha importada.
+                    {activeDay === 'day1' ? 'Dia 1' : 'Dia 2'} com{' '}
+                    <strong className="text-slate-900">{books.length}</strong> livro(s)
+                    {books.some((b) => !b.importedFromSpreadsheet) ? ' (inclui livros de exemplo)' : ' da planilha importada'}.
                   </span>
                   {onClearDayBooks && (
                     <button
@@ -819,7 +814,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>
-                        Limpar planilha do {activeDay === 'day1' ? 'Dia 1' : 'Dia 2'}
+                        Limpar livros do {activeDay === 'day1' ? 'Dia 1' : 'Dia 2'}
                       </span>
                     </button>
                   )}

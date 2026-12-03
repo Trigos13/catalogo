@@ -245,10 +245,10 @@ export default function App() {
     let cancelled = false;
     fetch(STATIC_SITE ? 'catalogo.json' : '/api/catalog', { cache: 'no-cache' })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { day1?: BookItem[]; day2?: BookItem[] } | null) => {
+      .then((data: { day1?: BookItem[]; day2?: BookItem[]; updatedAt?: string | null } | null) => {
         if (cancelled || !data || !Array.isArray(data.day1) || !Array.isArray(data.day2)) return;
-        // Servidor vazio e painel com livros: o painel sobe os dele (primeira vez).
-        if (data.day1.length + data.day2.length === 0 && isPanel) return;
+        // Servidor nunca gravou (sem catálogo salvo): o painel sobe os dele. Um catálogo salvo vazio vale (foi limpo).
+        if (!data.updatedAt && isPanel) return;
         setDay1Books(data.day1);
         setDay2Books(data.day2);
       })
