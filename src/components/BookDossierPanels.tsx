@@ -354,7 +354,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
                         {authorProfile.description}
                       </p>
                     )}
-                    <p>{authorProfile.bio}</p>
+                    <p className="whitespace-pre-line">{authorProfile.bio}</p>
                     {authorProfile.wikiUrl && <p className="text-xs text-slate-500">Fonte: Wikipédia</p>}
                   </div>
                 </div>

@@ -671,10 +671,36 @@ async function resolveWikipediaAuthor(authorName: string) {
   }
   if (!hit) return null;
 
+  // Biografia maior: a introdução inteira do artigo e a seção de vida/biografia, cortadas num parágrafo.
+  let bio = hit.extract;
+  const lang = hit.pageUrl?.includes('://en.') ? 'en' : 'pt';
+  const full = await fetchWikiPlainExtract(lang, hit.title);
+  if (full) {
+    const sections = full.split(/\n(?===[^=])/);
+    const intro = sections[0].trim();
+    const life = sections.find((s) =>
+      /^==\s*(biografia|vida|vida e obra|vida pessoal|primeiros anos|infância|carreira|biography|life|early life)\b/i.test(s)
+    );
+    const paragraphs = [intro, life?.replace(/^==[^\n]*==\s*/, '')]
+      .filter(Boolean)
+      .join('\n')
+      .split('\n')
+      .map((p) => p.trim())
+      .filter((p) => p && !/^=+.*=+$/.test(p));
+    const kept: string[] = [];
+    let size = 0;
+    for (const p of paragraphs) {
+      if (size > 0 && size + p.length > 2500) break;
+      kept.push(p);
+      size += p.length;
+    }
+    if (size > bio.length) bio = kept.join('\n\n');
+  }
+
   return {
     name: hit.title,
     description: hit.description,
-    bio: hit.extract,
+    bio,
     photoUrl: hit.thumbnailUrl,
     wikiUrl: hit.pageUrl,
   };
