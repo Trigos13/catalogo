@@ -146,7 +146,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
   // Só livros do próprio acervo, nunca de sites de fora.
   const relatedCatalogBooks = catalogBooks
     .filter((b) => b.id !== book.id && bookArea(b) === bookArea(book))
-    .slice(0, 8);
+    .slice(0, 9);
   const hasGenrePanel = !isDay2 && Boolean(
     (dossier && genreInfo.description) || relatedCatalogBooks.length > 0
   );
