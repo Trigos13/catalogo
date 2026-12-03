@@ -84,3 +84,28 @@ test('truncateSummary truncates long synopsis without cutting mid-word', () => {
   assert.ok(long.preview.endsWith('…'));
   assert.ok(long.preview.length <= 122);
 });
+
+test('busca ignora acento e acha as palavras em qualquer ordem', () => {
+  const books = [
+    { ...CATALOG_BOOKS[0], id: 'a', title: 'Os Lusíadas', authors: 'CAMÕES, Luís de' },
+    { ...CATALOG_BOOKS[0], id: 'b', title: 'Dom Casmurro', authors: 'ASSIS, Machado de' },
+  ];
+  const find = (query: string) =>
+    filterAndSortBooks(books, { ...DEFAULT_CATALOG_FILTERS, query }).map((b) => b.id);
+  assert.deepEqual(find('lusiadas'), ['a']);
+  assert.deepEqual(find('LUSÍADAS camoes'), ['a']);
+  assert.deepEqual(find('machado de assis'), ['b']);
+  assert.deepEqual(find('assis lusiadas'), []);
+});
+
+test('filtro de ano: mais novo primeiro e "Não informado" no fim', () => {
+  const books = ['2019', 'Não informado', '2026', '2020', '1800'].map((year, i) => ({
+    ...CATALOG_BOOKS[0],
+    id: String(i),
+    year,
+  }));
+  const years = computeCatalogFacets(books, DEFAULT_CATALOG_FILTERS)
+    .find((g) => g.key === 'years')!
+    .options.map((o) => o.value);
+  assert.deepEqual(years, ['2026', '2020', '2019', '1800', 'Não informado']);
+});

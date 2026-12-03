@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import type { BookItem } from '../data/books';
 import type { DayId } from '../types/monitoring';
-import { findConnectedCatalogBooks } from '../utils/authorConnections';
+import { findConnectedCatalogBooks, formatPersonDisplay } from '../utils/authorConnections';
 import { bookArea } from '../utils/catalog';
 import {
   type BookDossierCarouselItem,
@@ -54,7 +54,7 @@ const MiniBookCard: React.FC<{ item: BookDossierCarouselItem; onClick?: () => vo
       </p>
       {(item.year || item.authors) && (
         <p className="text-[11px] text-slate-500 truncate">
-          {[item.authors?.split(';')[0], item.year].filter(Boolean).join(' · ')}
+          {[item.authors ? formatPersonDisplay(item.authors.split(';')[0]) : '', item.year].filter(Boolean).join(' · ')}
         </p>
       )}
     </div>
@@ -120,7 +120,6 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
     name: bookArea(book),
     relatedBooks: [],
   };
-  const sourcesChecked = dossier?.sourcesChecked ?? [];
   const sampleReading = dossier?.sampleReading;
 
   const hasAuthorPanel = Boolean(
@@ -158,12 +157,6 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
             Consultando informações complementares do autor e do livro...
           </span>
         </div>
-      )}
-
-      {!isDay2 && sourcesChecked.length > 0 && (
-        <p className="text-xs text-slate-500 px-1">
-          Fontes consultadas para este livro: {sourcesChecked.map((x) => (x === 'Wikipedia' ? 'Wikipédia' : x)).join(' · ')}
-        </p>
       )}
 
       {/* 0. Trecho de leitura: o texto fica no site, só com o nome da fonte (sem links externos) */}
@@ -301,7 +294,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
                                   Colaborador em comum: {sharedNames.join(', ')}
                                 </p>
                                 <p className="text-[11px] text-slate-500 font-mono tabular-nums">
-                                  Cód. {related.code} · {related.authors.split(';')[0]}
+                                  Cód. {related.code} · {formatPersonDisplay(related.authors.split(';')[0])}
                                 </p>
                               </div>
                             </button>

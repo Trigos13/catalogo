@@ -8,7 +8,6 @@ import {
   ChevronUp,
   FileSpreadsheet,
   Filter,
-  Image as ImageIcon,
   Pause,
   Play,
   Search,
@@ -72,12 +71,15 @@ interface BookCatalogViewProps {
 const BookCover: React.FC<{ book: BookItem; large?: boolean; small?: boolean }> = ({ book, large, small }) => {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const showImage = Boolean(book.coverUrl) && failedUrl !== book.coverUrl;
+  // Sem capa: uma capa feita na hora, com o título e o autor sobre a cor do livro.
+  const author = bookAuthors(book)[0] ?? '';
 
   return (
     <div
       className={`relative shrink-0 overflow-hidden select-none ${
-        small ? 'w-16' : large ? 'w-28 sm:w-52' : 'w-24 sm:w-48'
-      } ${showImage ? '' : 'aspect-[4/5] bg-[#c8c8c8] border-4 border-[#bdbdbd]'}`}
+        small ? 'w-16' : large ? 'w-28 sm:w-52' : 'w-24 sm:w-32'
+      } ${showImage ? '' : 'aspect-[2/3]'}`}
+      style={showImage ? undefined : { backgroundColor: book.coverTone || '#334155' }}
     >
       {showImage && book.coverUrl ? (
         <img
@@ -89,11 +91,25 @@ const BookCover: React.FC<{ book: BookItem; large?: boolean; small?: boolean }> 
           className="block w-full h-auto"
         />
       ) : (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-2 text-center text-white">
-          <ImageIcon className="w-1/2 h-auto" strokeWidth={1.5} aria-hidden="true" />
-          <span className="text-[10px] sm:text-base uppercase leading-snug">
-            Imagem não localizada
+        <div
+          role="img"
+          aria-label={`Capa do livro ${book.title}`}
+          className={`absolute inset-0 flex flex-col justify-between text-white bg-gradient-to-b from-white/10 to-black/25 ${
+            small ? 'p-1.5' : 'p-2.5 sm:p-3'
+          }`}
+        >
+          <span
+            className={`font-display font-semibold leading-tight break-words !text-white ${
+              small ? 'text-[9px] line-clamp-4' : large ? 'text-sm sm:text-lg line-clamp-6' : 'text-xs sm:text-sm line-clamp-5'
+            }`}
+          >
+            {book.title}
           </span>
+          {author && (
+            <span className={`leading-tight opacity-85 line-clamp-2 ${small ? 'text-[8px]' : 'text-[10px] sm:text-xs'}`}>
+              {author}
+            </span>
+          )}
         </div>
       )}
     </div>
@@ -392,7 +408,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
               data-testid="catalog-count"
               className="order-first sm:order-none flex-1 text-sm sm:text-base text-slate-900 tabular-nums sm:text-center"
             >
-              Encontrado(s) {totalMatching}
+              {totalMatching.toLocaleString('pt-BR')} {totalMatching === 1 ? 'livro' : 'livros'}
             </span>
 
             <div className="flex flex-wrap items-center gap-2.5">
@@ -922,7 +938,8 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
             ) : (
               visibleBooks.map((book) => {
                 const isExpanded = Boolean(expandedSummaries[book.id]);
-                const { preview, truncated } = truncateSummary(bookSummary(book) || 'Resumo não disponível no acervo.', 150);
+                const summaryText = bookSummary(book);
+                const { preview, truncated } = truncateSummary(summaryText, 150);
                 const bookConnections = findConnectedCatalogBooks(book, books);
                 const totalConnected =
                   bookConnections.sameAuthorBooks.length +
@@ -947,9 +964,11 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                         <span className="block mt-0.5 text-sm text-slate-600">
                           {bookAuthors(book).join(', ') || book.authors} · {book.year}
                         </span>
-                        <span className="mt-1 text-sm text-[#464646] leading-snug line-clamp-2">
-                          {bookSummary(book) || 'Resumo não disponível no acervo.'}
-                        </span>
+                        {summaryText && (
+                          <span className="mt-1 text-sm text-[#464646] leading-snug line-clamp-2">
+                            {summaryText}
+                          </span>
+                        )}
                       </span>
                     </button>
 
@@ -958,9 +977,9 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                     </div>
 
                     {/* Cartão no estilo BNWeb: sombra leve, rótulos em negrito e valor recuado na linha de baixo */}
-                    <div className="hidden sm:block min-w-0 flex-1 bg-white shadow-xs p-4 sm:p-5 space-y-3">
+                    <div className="hidden sm:block min-w-0 flex-1 bg-white shadow-xs p-4 space-y-2">
                       <div>
-                        <h3 className="text-xl sm:text-2xl font-normal text-slate-800 leading-snug">
+                        <h3 className="text-lg sm:text-xl font-normal text-slate-800 leading-snug">
                           <button
                             type="button"
                             onClick={() => handleOpenBook(book)}
@@ -975,7 +994,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                         </p>
                       </div>
 
-                      <dl className="text-sm sm:text-base">
+                      <dl className="text-sm">
                         <dt className="font-bold text-slate-800">Autor(es):</dt>
                         <dd className="pl-6 sm:pl-9 text-[#464646]">{book.authors}</dd>
 
@@ -993,10 +1012,11 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                           {book.series ? ` · Série: ${book.series}` : ''}
                         </dd>
 
+                        {summaryText && (
                         <div>
                           <dt className="font-bold text-slate-800">Resumo:</dt>
                           <dd className="pl-6 sm:pl-9 text-[#464646] leading-relaxed">
-                            {isExpanded ? bookSummary(book) : preview}{' '}
+                            {isExpanded ? summaryText : preview}{' '}
                             {truncated && (
                               <button
                                 type="button"
@@ -1008,6 +1028,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                             )}
                           </dd>
                         </div>
+                        )}
                       </dl>
 
                       <div className="pt-1 flex flex-wrap items-center gap-3">

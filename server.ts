@@ -614,8 +614,9 @@ export async function lookupAuthorNationality(name: string): Promise<'BR' | 'PT'
   const search = await fetchWikidata(
     `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(name)}&language=pt&uselang=pt&type=item&limit=5&format=json`
   );
-  if (!search) return null;
-  const hits: Array<{ id: string; description?: string }> = search.search ?? [];
+  // Resposta sem a lista (erro ou limite da Wikidata) não é "não achou": não guarda, tenta depois.
+  if (!search || !Array.isArray(search.search)) return null;
+  const hits: Array<{ id: string; description?: string }> = search.search;
   // 1) A descrição já diz: "escritor brasileiro", "poeta português", "Brazilian author"...
   for (const hit of hits) {
     const d = String(hit.description ?? '').toLowerCase();
@@ -628,7 +629,7 @@ export async function lookupAuthorNationality(name: string): Promise<'BR' | 'PT'
   const entities = await fetchWikidata(
     `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.join('|')}&props=claims&format=json`
   );
-  if (!entities) return null;
+  if (!entities || !entities.entities) return null;
   for (const id of ids) {
     const claims = entities.entities?.[id]?.claims ?? {};
     const isPerson = (claims.P31 ?? []).some((c: any) => c.mainsnak?.datavalue?.value?.id === 'Q5');

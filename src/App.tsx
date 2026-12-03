@@ -290,15 +290,20 @@ export default function App() {
 
   // CDD 869: busca no servidor a nacionalidade dos autores ainda sem ela (BR = brasileira, PT = portuguesa).
   // Os nomes já buscados ficam guardados no servidor (data/autores.json); uma troca no meio só refaz o pedido.
+  // Também pergunta de novo, uma vez por abertura do painel, os que ficaram sem (''): o servidor responde do cache.
+  const askedNationalityRef = useRef(new Set<string>());
   useEffect(() => {
     if (!isPanel || !panelUnlocked || !catalogLoaded) return;
     const firstAuthor = (b: BookItem) => formatPersonDisplay(b.authors.split(';')[0] ?? '');
     const pending = [...day1Books, ...day2Books].filter(
-      (b) => b.authorNationality === undefined && /^[A-Za-z]*\s*869/.test(b.classification.trim())
+      (b) => !b.authorNationality && /^[A-Za-z]*\s*869/.test(b.classification.trim())
     );
-    const names = [...new Set(pending.map(firstAuthor).filter(Boolean))];
+    const names = [...new Set(pending.map(firstAuthor).filter(Boolean))].filter(
+      (n) => !askedNationalityRef.current.has(n)
+    );
     if (names.length === 0) return;
-    let cancelled = false;
+    names.forEach((n) => askedNationalityRef.current.add(n));
+    // A resposta vale mesmo se a lista mudou no meio (a busca de capas muda a toda hora): aplica pelo nome.
     fetch('/api/author-nationality', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-painel-senha': PANEL_PASSWORD },
@@ -306,21 +311,23 @@ export default function App() {
     })
       .then((res) => (res.ok ? res.json() : {}))
       .then((found: Record<string, 'BR' | 'PT' | ''>) => {
-        if (cancelled || Object.keys(found).length === 0) return;
+        if (Object.keys(found).length === 0) return;
+        const update = (b: BookItem) => {
+          const nat = found[firstAuthor(b)];
+          return !b.authorNationality && nat !== undefined && nat !== b.authorNationality;
+        };
+        // Só troca a lista se algum livro mudou (senão o efeito rodaria de novo sem parar).
         const apply = (books: BookItem[]) =>
-          books.map((b) => {
-            const nat = found[firstAuthor(b)];
-            return b.authorNationality === undefined && nat !== undefined ? { ...b, authorNationality: nat } : b;
-          });
+          books.some(update)
+            ? books.map((b) => (update(b) ? { ...b, authorNationality: found[firstAuthor(b)] } : b))
+            : books;
         setDay1Books(apply);
         setDay2Books(apply);
       })
       .catch(() => {
         // Sem internet: fica "Literatura em língua portuguesa" até a próxima vez
+        names.forEach((n) => askedNationalityRef.current.delete(n));
       });
-    return () => {
-      cancelled = true;
-    };
   }, [day1Books, day2Books, isPanel, panelUnlocked, catalogLoaded]);
 
   // "Publicar site": grava o catálogo atual e pede ao servidor os arquivos do site (e o envio ao GitHub).

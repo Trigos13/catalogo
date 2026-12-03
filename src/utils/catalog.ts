@@ -84,7 +84,7 @@ export function bookArea(book: BookItem): string {
 // Resumo que pode aparecer no site: some o aviso da importação e o texto em inglês.
 export function bookSummary(book: BookItem): string {
   const s = (book.summary ?? '').trim();
-  if (!s || book.summarySource === 'Planilha Importada') return '';
+  if (!s || book.summarySource === 'Planilha Importada' || s.startsWith('Resumo não disponível')) return '';
   const en = (s.match(/\b(the|and|of|is|was|with|his|her|this|an|includes|collection|novel)\b/gi) ?? []).length;
   const pt = (s.match(/\b(de|que|o|e|um|uma|não|com|para|em|sua|seu|do|da|os|as)\b/gi) ?? []).length;
   return en > pt ? '' : s;
@@ -94,25 +94,48 @@ export function bookAuthors(book: BookItem): string[] {
   return extractPeopleFromBook(book).authors.map((a) => a.displayName);
 }
 
+// Busca sem acento e sem maiúsculas: "conceicao" acha "Conceição".
+export function foldText(s: string): string {
+  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+// Texto pesquisável de cada livro, guardado para não refazer a cada tecla.
+const searchTextCache = new WeakMap<BookItem, string>();
+function searchText(book: BookItem): string {
+  let s = searchTextCache.get(book);
+  if (s === undefined) {
+    s = foldText(
+      [
+        book.title,
+        book.originalTitle,
+        book.authors,
+        ...bookAuthors(book),
+        book.collaborators,
+        book.publication,
+        book.publisher,
+        book.publicationLocation,
+        book.series,
+        book.fullReference,
+        book.code,
+        book.isbn,
+        book.classification,
+        book.documentType,
+        bookArea(book),
+      ]
+        .filter(Boolean)
+        .join(' \n ')
+    );
+    searchTextCache.set(book, s);
+  }
+  return s;
+}
+
+// Cada palavra da busca precisa aparecer no livro, em qualquer ordem: "machado de assis" acha "ASSIS, Machado de".
 function matchesQuery(book: BookItem, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return (
-    book.title.toLowerCase().includes(q) ||
-    (book.originalTitle?.toLowerCase().includes(q) ?? false) ||
-    book.authors.toLowerCase().includes(q) ||
-    (book.collaborators?.toLowerCase().includes(q) ?? false) ||
-    book.publication.toLowerCase().includes(q) ||
-    (book.publisher?.toLowerCase().includes(q) ?? false) ||
-    (book.publicationLocation?.toLowerCase().includes(q) ?? false) ||
-    (book.series?.toLowerCase().includes(q) ?? false) ||
-    (book.fullReference?.toLowerCase().includes(q) ?? false) ||
-    book.code.toLowerCase().includes(q) ||
-    book.isbn.toLowerCase().includes(q) ||
-    book.classification.toLowerCase().includes(q) ||
-    book.documentType.toLowerCase().includes(q) ||
-    bookArea(book).toLowerCase().includes(q)
-  );
+  const words = foldText(query).split(/[\s,;]+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const text = searchText(book);
+  return words.every((w) => text.includes(w));
 }
 
 function matchesFacetSelections(
@@ -191,7 +214,16 @@ const FACET_DEFINITIONS: Array<{
     key: 'years',
     label: 'Ano',
     getValue: (b) => b.year,
-    sortOptions: (a, b) => Number(b) - Number(a),
+    // Mais novo primeiro; "Não informado" e outros textos no fim.
+    sortOptions: (a, b) => {
+      const na = Number(a);
+      const nb = Number(b);
+      const fa = Number.isFinite(na);
+      const fb = Number.isFinite(nb);
+      if (fa && fb) return nb - na;
+      if (fa !== fb) return fa ? -1 : 1;
+      return a.localeCompare(b, 'pt-BR');
+    },
   },
   {
     key: 'areas',
