@@ -173,6 +173,9 @@ export function filterAndSortBooks(
   );
 
   const sorted = [...filtered].sort((a, b) => {
+    // Livros com capa primeiro; os sem capa vão para o fim, na mesma ordem escolhida.
+    const coverDiff = Number(!a.coverUrl) - Number(!b.coverUrl);
+    if (coverDiff !== 0) return coverDiff;
     if (filters.sortBy === 'title') {
       return a.title.localeCompare(b.title, 'pt-BR');
     }
@@ -267,6 +270,8 @@ export function computeCatalogFacets(
       count: matchingBooks.filter((b) => valuesOf(b).includes(val)).length,
       selected: filters[def.key].includes(val),
     }));
+    // Autores: quem tem mais livros primeiro (empate: ordem alfabética).
+    if (def.key === 'authors') options.sort((a, b) => b.count - a.count);
 
     return {
       key: def.key,

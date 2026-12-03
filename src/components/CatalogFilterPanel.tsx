@@ -68,12 +68,8 @@ export const CatalogFilterPanel: React.FC<CatalogFilterPanelProps> = ({
       return { list: found, hidden: 0, isLong };
     }
     if (showAll[group.key]) return { list: group.options, hidden: 0, isLong };
-    // Fechado: os escolhidos e os mais frequentes (autores) ou os primeiros da ordem (anos, mais novos).
-    const ranked =
-      group.key === 'authors'
-        ? [...group.options].sort((a, b) => b.count - a.count)
-        : group.options;
-    const top = ranked.filter((o) => !o.selected).slice(0, SHORT_SHOW);
+    // Fechado: os escolhidos e os primeiros da ordem (autores com mais livros, anos mais novos).
+    const top = group.options.filter((o) => !o.selected).slice(0, SHORT_SHOW);
     const shown = new Set([...group.options.filter((o) => o.selected), ...top]);
     return {
       list: group.options.filter((o) => shown.has(o)),

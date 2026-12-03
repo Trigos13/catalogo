@@ -98,6 +98,21 @@ test('busca ignora acento e acha as palavras em qualquer ordem', () => {
   assert.deepEqual(find('assis lusiadas'), []);
 });
 
+test('livros com capa primeiro e autores com mais livros no topo do filtro', () => {
+  const base = CATALOG_BOOKS[0];
+  const books = [
+    { ...base, id: 'sem-novo', year: '2026', coverUrl: undefined, authors: 'SILVA, Ana' },
+    { ...base, id: 'com-velho', year: '2001', coverUrl: 'https://x/capa.jpg', authors: 'SOUZA, Bia' },
+    { ...base, id: 'com-novo', year: '2020', coverUrl: 'https://x/capa2.jpg', authors: 'SOUZA, Bia' },
+  ];
+  const order = filterAndSortBooks(books, { ...DEFAULT_CATALOG_FILTERS, sortBy: 'newest' }).map((b) => b.id);
+  assert.deepEqual(order, ['com-novo', 'com-velho', 'sem-novo']);
+  const authors = computeCatalogFacets(books, DEFAULT_CATALOG_FILTERS)
+    .find((g) => g.key === 'authors')!
+    .options.map((o) => o.count);
+  assert.deepEqual(authors, [...authors].sort((a, b) => b - a));
+});
+
 test('filtro de ano: mais novo primeiro e "Não informado" no fim', () => {
   const books = ['2019', 'Não informado', '2026', '2020', '1800'].map((year, i) => ({
     ...CATALOG_BOOKS[0],
