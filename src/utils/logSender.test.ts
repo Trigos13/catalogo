@@ -49,3 +49,16 @@ test('colunas extras: posição do livro, teste, veio_de e destino', () => {
   assert.equal(logToSheetRow({ ...base, visitorId: 'p_ab12', section: 'Sinopse' }).posicao_pct, '');
   assert.equal(logToSheetRow({ ...base, visitorId: 'p_ab12' }).teste, 'não');
 });
+
+test('colunas aberto_de, livros_vistos e tempo_por_parte', () => {
+  const row = logToSheetRow({
+    id: 'y', day: 'day1', date: '03/12/2026', startedAt: '10:00:00', visitorId: 'p_1',
+    condition: 'c', page: 'Dom Casmurro', action: 'Abriu livro', section: 'Ficha técnica',
+    activeSeconds: 1, awaySeconds: 0, idleSeconds: 0, maxScrollPct: 10, clicks: 1, origin: 'qr',
+    device: 'celular', status: 'active', source: 'realtime',
+    openedFrom: 'mesmo autor', booksSeen: 7, partTimes: { Resumo: 12, 'Sobre o autor': 35, 'Sobre a obra': 0 },
+  });
+  assert.equal(row.aberto_de, 'mesmo autor');
+  assert.equal(row.livros_vistos, 7);
+  assert.equal(row.tempo_por_parte, 'Resumo 12s · Sobre o autor 35s');
+});

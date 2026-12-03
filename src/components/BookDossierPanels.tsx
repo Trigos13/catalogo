@@ -20,7 +20,7 @@ interface BookDossierPanelsProps {
   dossier: BookDossierData | null;
   isLoading: boolean;
   activeDay?: DayId;
-  onSelectBook?: (bookId: string) => void;
+  onSelectBook?: (bookId: string, from?: string) => void;
   onFilterByAuthor?: (authorName: string) => void;
   onTrackCatalogEvent: (action: string, page: string, section: string) => void;
   onSaveSamplePdf?: (bookId: string, pdfUrl: string | undefined) => void;
@@ -170,7 +170,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
 
       {/* 0. Trecho de leitura: o texto fica no site, só com o nome da fonte (sem links externos) */}
       {!isDay2 && sampleReading?.chapterExcerpt && (
-        <section
+        <section data-parte="Amostra de leitura"
           data-testid="sample-reading-panel"
           className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden"
         >
@@ -206,7 +206,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
 
       {/* 1. Sobre o autor + Conexão entre autores + Outros livros */}
       {hasAuthorPanel && (
-        <section
+        <section data-parte="Sobre o autor"
           data-testid="author-connections-panel"
           className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden"
         >
@@ -269,7 +269,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
                               coverUrl: related.coverUrl,
                             }}
                             onClick={() => {
-                              onSelectBook?.(related.id);
+                              onSelectBook?.(related.id, 'mesmo autor');
                               window.scrollTo({ top: 0, behavior: 'auto' });
                             }}
                           />
@@ -290,7 +290,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
                               key={related.id}
                               type="button"
                               onClick={() => {
-                                onSelectBook?.(related.id);
+                                onSelectBook?.(related.id, 'mesmo colaborador');
                                 window.scrollTo({ top: 0, behavior: 'auto' });
                               }}
                               className="text-left p-3 bg-white border border-slate-200 hover:border-blue-700 rounded-xl transition-colors flex items-start gap-3 cursor-pointer"
@@ -324,7 +324,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
                             key={related.id}
                             type="button"
                             onClick={() => {
-                              onSelectBook?.(related.id);
+                              onSelectBook?.(related.id, 'mesma série');
                               window.scrollTo({ top: 0, behavior: 'auto' });
                             }}
                             className="px-3 py-1.5 text-xs font-medium text-blue-700 bg-white border border-slate-200 hover:border-blue-700 rounded-lg cursor-pointer"
@@ -369,7 +369,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
 
       {/* 2. Enredo, Personagens e Ambientação */}
       {hasStoryPanel && (
-        <section className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden">
+        <section data-parte="Enredo e personagens" className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden">
           <button
             type="button"
             aria-expanded={openPanels.story}
@@ -461,7 +461,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
 
       {/* 3. Contexto, Análise e Curiosidades */}
       {hasContextPanel && (
-        <section className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden">
+        <section data-parte="Sobre a obra" className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden">
           <button
             type="button"
             aria-expanded={openPanels.context}
@@ -501,7 +501,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
 
       {/* 4. Sobre o gênero e livros relacionados */}
       {hasGenrePanel && (
-        <section className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden">
+        <section data-parte="Sobre o gênero" className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden">
           <button
             type="button"
             aria-expanded={openPanels.genre}
@@ -547,7 +547,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
                           coverUrl: related.coverUrl,
                         }}
                         onClick={() => {
-                          onSelectBook?.(related.id);
+                          onSelectBook?.(related.id, 'mesmo gênero');
                           window.scrollTo({ top: 0, behavior: 'auto' });
                         }}
                       />

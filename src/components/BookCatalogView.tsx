@@ -52,7 +52,12 @@ interface BookCatalogViewProps {
   onChangeDay: (day: DayId) => void;
   onToggleTracking: () => void;
   onChangeFilters: (next: CatalogFiltersState) => void;
-  onTrackCatalogEvent: (action: string, page: string, section: string) => void;
+  onTrackCatalogEvent: (
+    action: string,
+    page: string,
+    section: string,
+    extra?: { openedFrom?: string }
+  ) => void;
   onOpenIsbnLookup: () => void;
   onOpenBookImport: () => void;
   onClearDayBooks?: (day: DayId) => void;
@@ -205,15 +210,18 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
     return () => controller.abort();
   }, [selectedBook, dossierCache]);
 
-  const handleOpenBook = (book: BookItem) => {
+  // `from`: de onde o livro foi aberto (lista, busca, carrossel do mesmo autor...).
+  const handleOpenBook = (book: BookItem, from?: string) => {
+    const openedFrom = from ?? (filters.query.trim() ? 'busca' : 'lista');
     onSelectBook(book.id);
     setIsDetailSummaryOpen(true);
-    // Posição na lista de resultados: mostra se a pessoa só abre os primeiros.
-    const position = visibleBooks.findIndex((b) => b.id === book.id);
+    // Posição na lista de resultados (só quando veio da lista): mostra se a pessoa só abre os primeiros.
+    const position = from ? -1 : visibleBooks.findIndex((b) => b.id === book.id);
     onTrackCatalogEvent(
       'Abriu livro',
       book.title,
-      position >= 0 ? `Ficha técnica · posição ${position + 1} de ${totalMatching}` : 'Ficha técnica'
+      position >= 0 ? `Ficha técnica · posição ${position + 1} de ${totalMatching}` : 'Ficha técnica',
+      { openedFrom }
     );
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
@@ -461,7 +469,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
           </div>
 
           {/* Book Technical Sheet Card (NO etiquetas, NO Reservar) */}
-          <div>
+          <div data-parte="Ficha técnica">
             <div className="flex flex-col sm:flex-row items-start gap-5 sm:gap-6">
               <div className="space-y-2.5 shrink-0">
                 <BookCover book={selectedBook} large />
@@ -724,7 +732,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
           </div>
 
           {/* Collapsible Resumo Section (NO Exemplares) */}
-          <section className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden">
+          <section data-parte="Resumo" className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden">
             <button
               type="button"
               aria-expanded={isDetailSummaryOpen}
@@ -759,9 +767,9 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
             dossier={activeDossier}
             isLoading={isLoadingDossier}
             activeDay={activeDay}
-            onSelectBook={(bookId) => {
+            onSelectBook={(bookId, from) => {
               const target = books.find((b) => b.id === bookId);
-              if (target) handleOpenBook(target);
+              if (target) handleOpenBook(target, from);
             }}
             onFilterByAuthor={(authorName) => {
               onChangeFilters({ ...filters, query: authorName });
@@ -871,7 +879,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                             <li key={connectedBook.id}>
                               <button
                                 type="button"
-                                onClick={() => handleOpenBook(connectedBook)}
+                                onClick={() => handleOpenBook(connectedBook, 'conexões entre autores')}
                                 className="text-left text-slate-700 hover:text-blue-700 hover:underline truncate w-full cursor-pointer"
                               >
                                 • {connectedBook.title} ({connectedBook.year})
@@ -961,6 +969,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                   <article
                     key={book.id}
                     data-testid={`book-card-${book.id}`}
+                    data-livro-na-lista={book.id}
                     className="flex items-start gap-4 sm:gap-6"
                   >
                     <BookCover book={book} />

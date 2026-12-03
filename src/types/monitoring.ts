@@ -29,6 +29,9 @@ export interface ActivityLog {
   cameFrom?: string; // `veio_de`: a ação anterior da visita
   nextAction?: string; // `destino`: a ação seguinte da visita
   itemsOpened?: number; // `itens_abertos`: livros abertos na visita até aqui
+  openedFrom?: string; // `aberto_de`: de onde o livro foi aberto (lista, busca, mesmo autor...)
+  booksSeen?: number; // `livros_vistos`: capas vistas na lista antes de abrir (na saída: total da visita)
+  partTimes?: Record<string, number>; // `tempo_por_parte`: segundos de cada parte da ficha na tela
 }
 
 export interface PageBreakdown {

@@ -203,6 +203,8 @@ export default function App() {
   const clickCountRef = useRef(0);
   const sessionLogIdsRef = useRef<Set<string>>(new Set());
   const lastActionRef = useRef('');
+  const seenSinceOpenRef = useRef<Set<string>>(new Set());
+  const seenInVisitRef = useRef<Set<string>>(new Set());
   const openedCountRef = useRef(0);
   const exitLogIdRef = useRef(`saida-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
   const lastActivityRef = useRef<number>(Date.now());
@@ -341,7 +343,7 @@ export default function App() {
   };
 
   const createLiveLogEntry = useCallback(
-    (day: DayId, page: string, section: string, action: string): string => {
+    (day: DayId, page: string, section: string, action: string, extra?: Partial<ActivityLog>): string => {
       const id = `live-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const now = new Date();
       const entry: ActivityLog = {
@@ -361,6 +363,10 @@ export default function App() {
         clicks: 0,
         step: ++stepRef.current,
         cameFrom: lastActionRef.current || 'início da visita',
+        // Capas vistas na lista desde o último livro aberto (zera a cada livro aberto).
+        booksSeen: action === 'Abriu livro' ? seenSinceOpenRef.current.size : undefined,
+        partTimes: {},
+        ...extra,
         itemsOpened: (openedCountRef.current += action === 'Abriu livro' ? 1 : 0),
         origin: ORIGIN_FROM_URL,
         device: /Mobi|Android|iPhone/i.test(navigator.userAgent)
@@ -383,6 +389,7 @@ export default function App() {
         }),
       ]);
       lastActionRef.current = label;
+      if (action === 'Abriu livro') seenSinceOpenRef.current = new Set();
 
       activeLogIdRef.current = id;
       sessionLogIdsRef.current.add(id);
@@ -471,11 +478,38 @@ export default function App() {
       maxScrollRef.current = Math.max(maxScrollRef.current, seenPct);
       const scrollPct = maxScrollRef.current;
 
+      // O que está na tela agora: capas da lista (metade visível) e partes da ficha (que ocupam a tela).
+      const viewH = window.innerHeight;
+      const visiblePx = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return { px: Math.max(0, Math.min(r.bottom, viewH) - Math.max(r.top, 0)), h: r.height };
+      };
+      if (!hidden) {
+        document.querySelectorAll('[data-livro-na-lista]').forEach((el) => {
+          const { px, h } = visiblePx(el);
+          if (h > 0 && px >= h / 2) {
+            const id = el.getAttribute('data-livro-na-lista')!;
+            seenSinceOpenRef.current.add(id);
+            seenInVisitRef.current.add(id);
+          }
+        });
+      }
+      const partsOnScreen =
+        nextStatus === 'active'
+          ? [...document.querySelectorAll('[data-parte]')].filter((el) => {
+              const { px, h } = visiblePx(el);
+              return h > 0 && (px >= viewH * 0.4 || px >= h * 0.6);
+            }).map((el) => el.getAttribute('data-parte')!)
+          : [];
+
       setLogs((prev) =>
         prev.map((log) => {
           if (log.id !== activeId) return log;
+          const partTimes = { ...(log.partTimes ?? {}) };
+          partsOnScreen.forEach((name) => (partTimes[name] = (partTimes[name] ?? 0) + elapsed));
           return {
             ...log,
+            partTimes,
             status: nextStatus,
             activeSeconds:
               nextStatus === 'active' ? log.activeSeconds + elapsed : log.activeSeconds,
@@ -552,6 +586,8 @@ export default function App() {
           cameFrom: lastActionRef.current,
           nextAction: 'fora do site',
           itemsOpened: openedCountRef.current,
+          booksSeen: seenInVisitRef.current.size,
+          partTimes: {},
           section: `${visit.length} ações nesta visita`,
           activeSeconds: total('activeSeconds'),
           awaySeconds: total('awaySeconds'),
@@ -741,14 +777,19 @@ export default function App() {
     }
   };
 
-  const handleTrackCatalogEvent = (action: string, page: string, section: string) => {
+  const handleTrackCatalogEvent = (
+    action: string,
+    page: string,
+    section: string,
+    extra?: { openedFrom?: string }
+  ) => {
     const normalized = normalizePageName(page);
     setCurrentPage(normalized);
     setCurrentSection(section);
     lastActivityRef.current = Date.now();
     if (!isTracking) setIsTracking(true);
     setLiveStatus('active');
-    createLiveLogEntry(activeDay, normalized, section, action);
+    createLiveLogEntry(activeDay, normalized, section, action, extra);
   };
 
   const handleResetSession = () => {

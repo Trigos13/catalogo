@@ -48,7 +48,7 @@ const HEADERS = [
   'passo', 'acao', 'onde', 'duracao_s', 'posicao_pct', 'itens_abertos',
   'destino', 'veio_de', 'tela', 'aparelho', 'teste',
   'total_visivel_s', 'total_fora_aba_s', 'total_parado_s',
-  'rolagem_max_pct', 'total_cliques', 'id'
+  'rolagem_max_pct', 'total_cliques', 'aberto_de', 'livros_vistos', 'tempo_por_parte', 'id'
 ];
 
 // Recebe um registro ou uma lista. Registro com o mesmo id atualiza a linha (não duplica).

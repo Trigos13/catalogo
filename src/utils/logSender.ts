@@ -28,7 +28,18 @@ export function logToSheetRow(log: ActivityLog): Record<string, string | number>
     posicao_pct: positionPct(log.section),
     tela: typeof screen === 'undefined' ? '' : `${screen.width}x${screen.height}`,
     teste: /^teste/i.test(log.visitorId) ? 'sim' : 'não',
+    aberto_de: log.openedFrom ?? '',
+    livros_vistos: log.booksSeen ?? '',
+    tempo_por_parte: formatPartTimes(log.partTimes),
   };
+}
+
+// "Resumo 12s · Sobre o autor 35s", na ordem em que aparecem na ficha.
+export function formatPartTimes(parts?: Record<string, number>): string {
+  return Object.entries(parts ?? {})
+    .filter(([, s]) => s > 0)
+    .map(([name, s]) => `${name} ${s}s`)
+    .join(' · ');
 }
 
 // Livro aberto na "posição 3 de 20" da lista: 15 (%). Nas outras ações fica vazio.
@@ -39,7 +50,7 @@ function positionPct(section: string): number | '' {
 
 // O que muda num registro enquanto ele está aberto: se não mudou desde o último envio, não manda.
 export const sentKey = (log: ActivityLog) =>
-  `${log.status}|${log.activeSeconds}|${log.awaySeconds}|${log.idleSeconds}|${log.section}|${log.maxScrollPct}|${log.clicks}|${log.nextAction ?? ''}`;
+  `${log.status}|${log.activeSeconds}|${log.awaySeconds}|${log.idleSeconds}|${log.section}|${log.maxScrollPct}|${log.clicks}|${log.nextAction ?? ''}|${formatPartTimes(log.partTimes)}`;
 
 // sendBeacon sobrevive ao fechar a aba e não sofre bloqueio de CORS (não lê a resposta).
 export function sendLogsToSheet(url: string, logs: ActivityLog[]): void {
