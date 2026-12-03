@@ -182,7 +182,7 @@ const FACET_DEFINITIONS: Array<{
     key: 'years',
     label: 'Ano',
     getValue: (b) => b.year,
-    sortOptions: (a, b) => Number(a) - Number(b),
+    sortOptions: (a, b) => Number(b) - Number(a),
   },
   {
     key: 'areas',
