@@ -202,6 +202,8 @@ export default function App() {
   const maxScrollRef = useRef(0);
   const clickCountRef = useRef(0);
   const sessionLogIdsRef = useRef<Set<string>>(new Set());
+  const lastActionRef = useRef('');
+  const openedCountRef = useRef(0);
   const exitLogIdRef = useRef(`saida-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
   const lastActivityRef = useRef<number>(Date.now());
   const noticeTimerRef = useRef<number | null>(null);
@@ -358,6 +360,8 @@ export default function App() {
         maxScrollPct: 0,
         clicks: 0,
         step: ++stepRef.current,
+        cameFrom: lastActionRef.current || 'início da visita',
+        itemsOpened: (openedCountRef.current += action === 'Abriu livro' ? 1 : 0),
         origin: ORIGIN_FROM_URL,
         device: /Mobi|Android|iPhone/i.test(navigator.userAgent)
           ? 'celular'
@@ -366,14 +370,19 @@ export default function App() {
         source: 'realtime',
       };
 
+      const label = `${action} · ${entry.page}`;
+      const previousId = activeLogIdRef.current;
       setLogs((prev) => [
         entry,
-        ...prev.map((item) =>
-          item.status === 'active' || item.status === 'idle' || item.status === 'away'
-            ? { ...item, status: 'completed' as const }
-            : item
-        ),
+        ...prev.map((item) => {
+          const closed =
+            item.status === 'active' || item.status === 'idle' || item.status === 'away'
+              ? { ...item, status: 'completed' as const }
+              : item;
+          return item.id === previousId ? { ...closed, nextAction: label } : closed;
+        }),
       ]);
+      lastActionRef.current = label;
 
       activeLogIdRef.current = id;
       sessionLogIdsRef.current.add(id);
@@ -387,9 +396,10 @@ export default function App() {
   // Initialize first live entry when tracking starts if none exists
   useEffect(() => {
     if (isTracking && !activeLogIdRef.current) {
-      createLiveLogEntry(activeDay, currentPage, currentSection, 'Abriu a página');
+      // Quem entra no site cai na lista do catálogo (não numa ficha de livro).
+      createLiveLogEntry(activeDay, 'Catálogo', 'Lista de livros', 'Abriu a página');
     }
-  }, [isTracking, activeDay, currentPage, currentSection, createLiveLogEntry]);
+  }, [isTracking, activeDay, createLiveLogEntry]);
 
   // Listen to browser visibility & user activity (matching user's PESQUISA logic)
   useEffect(() => {
@@ -539,6 +549,9 @@ export default function App() {
           id: exitLogIdRef.current,
           startedAt: formatTimeOfDay(new Date()),
           action: 'Saiu do site',
+          cameFrom: lastActionRef.current,
+          nextAction: 'fora do site',
+          itemsOpened: openedCountRef.current,
           section: `${visit.length} ações nesta visita`,
           activeSeconds: total('activeSeconds'),
           awaySeconds: total('awaySeconds'),

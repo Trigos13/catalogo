@@ -22,12 +22,24 @@ export function logToSheetRow(log: ActivityLog): Record<string, string | number>
     total_cliques: log.clicks,
     aparelho: log.device,
     passo: log.step ?? '',
+    veio_de: log.cameFrom ?? '',
+    destino: log.nextAction ?? '',
+    itens_abertos: log.itemsOpened ?? '',
+    posicao_pct: positionPct(log.section),
+    tela: typeof screen === 'undefined' ? '' : `${screen.width}x${screen.height}`,
+    teste: /^teste/i.test(log.visitorId) ? 'sim' : 'não',
   };
+}
+
+// Livro aberto na "posição 3 de 20" da lista: 15 (%). Nas outras ações fica vazio.
+function positionPct(section: string): number | '' {
+  const m = section.match(/posição (\d+) de (\d+)/);
+  return m && Number(m[2]) > 0 ? Math.round((Number(m[1]) / Number(m[2])) * 100) : '';
 }
 
 // O que muda num registro enquanto ele está aberto: se não mudou desde o último envio, não manda.
 export const sentKey = (log: ActivityLog) =>
-  `${log.status}|${log.activeSeconds}|${log.awaySeconds}|${log.idleSeconds}|${log.section}|${log.maxScrollPct}|${log.clicks}`;
+  `${log.status}|${log.activeSeconds}|${log.awaySeconds}|${log.idleSeconds}|${log.section}|${log.maxScrollPct}|${log.clicks}|${log.nextAction ?? ''}`;
 
 // sendBeacon sobrevive ao fechar a aba e não sofre bloqueio de CORS (não lê a resposta).
 export function sendLogsToSheet(url: string, logs: ActivityLog[]): void {

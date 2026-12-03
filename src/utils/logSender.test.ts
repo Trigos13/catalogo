@@ -31,3 +31,21 @@ test('sentKey muda quando o tempo muda', () => {
   assert.notEqual(sentKey(log), sentKey({ ...log, maxScrollPct: 80 }));
   assert.notEqual(sentKey(log), sentKey({ ...log, clicks: 2 }));
 });
+
+test('colunas extras: posição do livro, teste, veio_de e destino', () => {
+  const base = {
+    id: 'x', day: 'day1', date: '03/12/2026', startedAt: '10:00:00', visitorId: 'teste-ana',
+    condition: 'c', page: 'Dom Casmurro', action: 'Abriu livro', section: 'Ficha técnica · posição 3 de 20',
+    activeSeconds: 1, awaySeconds: 0, idleSeconds: 0, maxScrollPct: 10, clicks: 1, origin: 'qr',
+    device: 'celular', status: 'active', source: 'realtime',
+    cameFrom: 'Pesquisou · Catálogo', nextAction: 'Saiu do site · Livro', itemsOpened: 1,
+  } as const;
+  const row = logToSheetRow(base);
+  assert.equal(row.posicao_pct, 15);
+  assert.equal(row.teste, 'sim');
+  assert.equal(row.veio_de, 'Pesquisou · Catálogo');
+  assert.equal(row.destino, 'Saiu do site · Livro');
+  assert.equal(row.itens_abertos, 1);
+  assert.equal(logToSheetRow({ ...base, visitorId: 'p_ab12', section: 'Sinopse' }).posicao_pct, '');
+  assert.equal(logToSheetRow({ ...base, visitorId: 'p_ab12' }).teste, 'não');
+});

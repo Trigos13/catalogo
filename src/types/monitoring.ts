@@ -26,6 +26,9 @@ export interface ActivityLog {
   status: ActivityStatus;
   source: LogSource;
   step?: number; // `passo`: ordem da ação na visita (1, 2, 3...)
+  cameFrom?: string; // `veio_de`: a ação anterior da visita
+  nextAction?: string; // `destino`: a ação seguinte da visita
+  itemsOpened?: number; // `itens_abertos`: livros abertos na visita até aqui
 }
 
 export interface PageBreakdown {
