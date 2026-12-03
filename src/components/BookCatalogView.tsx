@@ -850,15 +850,11 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                         key={cluster.key}
                         className="p-3 bg-slate-50/70 border border-slate-200/80 rounded-xl space-y-2"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
+                        <div>
+                          <div className="flex items-center gap-2 min-w-0">
                             <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
                               {cluster.displayName}
                             </p>
-                            <p className="text-[11px] text-slate-500">
-                              {cluster.role} · {cluster.books.length} livros conectados
-                            </p>
-                          </div>
                           <button
                             type="button"
                             onClick={() => {
@@ -869,10 +865,14 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                                 cluster.displayName
                               );
                             }}
-                            className="text-xs font-semibold text-blue-700 hover:underline shrink-0 cursor-pointer"
+                            className="shrink-0 px-2 py-0.5 rounded-full border border-blue-200 bg-white text-[11px] font-semibold text-blue-700 hover:bg-blue-50 cursor-pointer"
                           >
                             Filtrar
                           </button>
+                          </div>
+                          <p className="text-[11px] text-slate-500">
+                            {cluster.role} · {cluster.books.length} livros conectados
+                          </p>
                         </div>
                         <ul className="space-y-1 text-xs">
                           {cluster.books.map((connectedBook) => (
