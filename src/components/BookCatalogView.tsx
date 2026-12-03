@@ -714,75 +714,18 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
 
                   {(() => {
                     if (activeDay === 'day2') return null;
-                    const amz =
-                      selectedBook.amazonSearchUrl ??
-                      activeDossier?.extraCatalogFields.amazonSearchUrl;
-                    const gb =
-                      selectedBook.googleBooksUrl ??
-                      activeDossier?.extraCatalogFields.googleBooksUrl;
-                    const prev =
-                      selectedBook.googlePreviewUrl ??
-                      activeDossier?.extraCatalogFields.googlePreviewUrl;
-                    const ol =
-                      selectedBook.openLibraryUrl ??
-                      activeDossier?.openLibraryDetails.openLibraryUrl;
-                    const wiki = activeDossier?.bookContext.wikiUrl;
-                    if (!amz && !gb && !prev && !ol && !wiki) return null;
+                    // Sem links para fora do site: só o nome de onde os dados vieram.
+                    const sources = [
+                      (selectedBook.googleBooksUrl ?? activeDossier?.extraCatalogFields.googleBooksUrl ??
+                        selectedBook.googlePreviewUrl ?? activeDossier?.extraCatalogFields.googlePreviewUrl) && 'Google Books',
+                      (selectedBook.openLibraryUrl ?? activeDossier?.openLibraryDetails.openLibraryUrl) && 'Open Library',
+                      activeDossier?.bookContext.wikiUrl && 'Wikipédia',
+                    ].filter(Boolean);
+                    if (sources.length === 0) return null;
                     return (
                       <>
-                        <dt className="font-semibold text-slate-600">Consultar nos sites:</dt>
-                        <dd className="flex flex-wrap items-center gap-x-3 gap-y-1 text-blue-700">
-                          {amz && (
-                            <a
-                              href={amz}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="hover:underline"
-                            >
-                              Amazon
-                            </a>
-                          )}
-                          {gb && (
-                            <a
-                              href={gb}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="hover:underline"
-                            >
-                              Google Books
-                            </a>
-                          )}
-                          {prev && (
-                            <a
-                              href={prev}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="hover:underline"
-                            >
-                              Prévia no Google Books
-                            </a>
-                          )}
-                          {ol && (
-                            <a
-                              href={ol}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="hover:underline"
-                            >
-                              Open Library
-                            </a>
-                          )}
-                          {wiki && (
-                            <a
-                              href={wiki}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="hover:underline"
-                            >
-                              Wikipedia
-                            </a>
-                          )}
-                        </dd>
+                        <dt className="font-semibold text-slate-600">Fonte dos dados:</dt>
+                        <dd className="text-slate-700">{sources.join(' · ')}</dd>
                       </>
                     );
                   })()}

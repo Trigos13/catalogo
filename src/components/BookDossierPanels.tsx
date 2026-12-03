@@ -1,19 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  BookOpenText,
   ChevronDown,
   ChevronUp,
-  ExternalLink,
-  FileText,
   Loader2,
-  Trash2,
   Users,
 } from 'lucide-react';
 import type { BookItem } from '../data/books';
 import type { DayId } from '../types/monitoring';
 import { findConnectedCatalogBooks } from '../utils/authorConnections';
 import {
-  sanitizeExternalHttpUrl,
   type BookDossierCarouselItem,
   type BookDossierData,
 } from '../utils/dossierParser';
@@ -50,7 +45,7 @@ const MiniBookCard: React.FC<{ item: BookDossierCarouselItem }> = ({ item }) => 
           </span>
         )}
       </div>
-      <p className="text-xs font-medium text-slate-900 leading-snug line-clamp-2 group-hover:text-blue-700">
+      <p className="text-xs font-medium text-slate-900 leading-snug line-clamp-2">
         {item.title}
       </p>
       {(item.year || item.authors) && (
@@ -60,19 +55,6 @@ const MiniBookCard: React.FC<{ item: BookDossierCarouselItem }> = ({ item }) => 
       )}
     </div>
   );
-
-  if (item.infoUrl) {
-    return (
-      <a
-        href={item.infoUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="block shrink-0 snap-start"
-      >
-        {inner}
-      </a>
-    );
-  }
 
   return inner;
 };
@@ -86,7 +68,6 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
   onSelectBook,
   onFilterByAuthor,
   onTrackCatalogEvent,
-  onSaveSamplePdf,
 }) => {
   const [openPanels, setOpenPanels] = useState<Record<string, boolean>>({
     sample: true,
@@ -95,43 +76,10 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
     context: true,
     genre: true,
   });
-  const [isEmbedOpen, setIsEmbedOpen] = useState(false);
-  const [pdfInput, setPdfInput] = useState(book.samplePdfUrl ?? '');
-  const [pdfError, setPdfError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setIsEmbedOpen(false);
-    setPdfInput(book.samplePdfUrl ?? '');
-    setPdfError(null);
-  }, [book.id, book.samplePdfUrl]);
-
   const togglePanel = (key: string, label: string) => {
     const next = !openPanels[key];
     setOpenPanels((prev) => ({ ...prev, [key]: next }));
     onTrackCatalogEvent(next ? 'Abriu painel' : 'Recolheu painel', book.title, label);
-  };
-
-  const handleToggleEmbedReader = () => {
-    const next = !isEmbedOpen;
-    setIsEmbedOpen(next);
-    onTrackCatalogEvent(
-      next ? 'Abriu leitor de prévia' : 'Fechou leitor de prévia',
-      book.title,
-      'Primeiros capítulos'
-    );
-  };
-
-  const handleSubmitCustomPdf = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!onSaveSamplePdf) return;
-    const valid = sanitizeExternalHttpUrl(pdfInput);
-    if (!valid) {
-      setPdfError('Informe uma URL válida iniciando com http:// ou https://.');
-      return;
-    }
-    setPdfError(null);
-    onSaveSamplePdf(book.id, valid);
-    onTrackCatalogEvent('Anexou PDF de amostra', book.title, 'Introdução em PDF');
   };
 
   const connections = useMemo(
@@ -166,20 +114,6 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
   };
   const sourcesChecked = dossier?.sourcesChecked ?? [];
   const sampleReading = dossier?.sampleReading;
-
-  const allPdfLinks = [
-    ...(book.samplePdfUrl
-      ? [
-          {
-            label: 'Abrir PDF de introdução anexado (Editora / Site)',
-            url: book.samplePdfUrl,
-            source: 'Link salvo no catálogo',
-            kind: 'publisher_pdf' as const,
-          },
-        ]
-      : []),
-    ...(sampleReading?.pdfLinks ?? []),
-  ];
 
   const hasAuthorPanel = Boolean(
     hasLocalConnections ||
@@ -221,8 +155,8 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
         </p>
       )}
 
-      {/* 0. Amostra de leitura e primeiros capítulos (PDF / Prévia) */}
-      {!isDay2 && sampleReading && (
+      {/* 0. Trecho de leitura: o texto fica no site, só com o nome da fonte (sem links externos) */}
+      {!isDay2 && sampleReading?.chapterExcerpt && (
         <section
           data-testid="sample-reading-panel"
           className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden"
@@ -234,7 +168,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
             className="w-full min-h-[52px] px-5 py-3.5 bg-slate-50/70 hover:bg-slate-100/70 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
           >
             <span className="text-sm sm:text-base font-semibold text-slate-900">
-              Amostra de leitura e introdução (PDF e prévia)
+              Amostra de leitura
             </span>
             {openPanels.sample ? (
               <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
@@ -244,183 +178,14 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
           </button>
 
           {openPanels.sample && (
-            <div className="p-5 sm:p-6 border-t border-slate-100 space-y-4 text-sm text-slate-700">
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                {sampleReading.availabilityNote}
+            <div className="p-5 sm:p-6 border-t border-slate-100 space-y-2 text-sm text-slate-700">
+              <h3 className="text-xs sm:text-sm font-semibold text-slate-900">
+                {sampleReading.chapterExcerpt.heading}
+              </h3>
+              <p className="text-sm leading-relaxed text-slate-700 whitespace-pre-line bg-slate-50 border border-slate-200/80 rounded-xl p-4">
+                {sampleReading.chapterExcerpt.text}
               </p>
-
-              {/* Verified PDFs + Saved Publisher PDF */}
-              {allPdfLinks.length > 0 && (
-                <div className="space-y-2">
-                  <h3 className="text-xs sm:text-sm font-semibold text-slate-900">
-                    Arquivos PDF disponíveis
-                  </h3>
-                  <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5">
-                    {allPdfLinks.map((pdf) => (
-                      <a
-                        key={`${pdf.source}-${pdf.url}`}
-                        href={pdf.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() =>
-                          onTrackCatalogEvent('Abriu PDF', book.title, pdf.source)
-                        }
-                        className="inline-flex items-center justify-between sm:justify-start gap-2.5 px-4 min-h-[44px] text-xs font-semibold text-white bg-slate-900 hover:bg-blue-700 rounded-xl sm:rounded-lg transition-colors"
-                      >
-                        <span className="inline-flex items-center gap-2 min-w-0">
-                          <FileText className="w-4 h-4 shrink-0" aria-hidden="true" />
-                          <span className="truncate">{pdf.label}</span>
-                        </span>
-                        <span className="text-[11px] font-normal text-slate-300 shrink-0">
-                          {[pdf.source, pdf.sizeLabel].filter(Boolean).join(' · ')}
-                        </span>
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Google Books interactive preview (Embed & External) */}
-              {sampleReading.googlePreview && (
-                <div className="space-y-3 pt-1">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    {sampleReading.googlePreview.embedUrl && (
-                      <button
-                        type="button"
-                        onClick={handleToggleEmbedReader}
-                        className="inline-flex items-center justify-center gap-2 px-4 min-h-[44px] sm:min-h-[40px] text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl sm:rounded-lg transition-colors cursor-pointer"
-                      >
-                        <BookOpenText className="w-4 h-4" aria-hidden="true" />
-                        <span>
-                          {isEmbedOpen
-                            ? 'Fechar leitor de prévia'
-                            : 'Ler primeiros capítulos aqui (Google Books)'}
-                        </span>
-                      </button>
-                    )}
-
-                    <a
-                      href={sampleReading.googlePreview.previewUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() =>
-                        onTrackCatalogEvent(
-                          'Abriu prévia externa',
-                          book.title,
-                          'Google Books'
-                        )
-                      }
-                      className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] sm:min-h-[40px] text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl sm:rounded-lg transition-colors"
-                    >
-                      <span>Abrir prévia no Google Books</span>
-                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                    </a>
-
-                    {sampleReading.openLibraryReadUrl && (
-                      <a
-                        href={sampleReading.openLibraryReadUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[44px] sm:min-h-[40px] text-xs font-medium text-blue-700 hover:underline"
-                      >
-                        <span>Ver acervo digital</span>
-                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                      </a>
-                    )}
-                  </div>
-
-                  {isEmbedOpen && sampleReading.googlePreview.embedUrl && (
-                    <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
-                      <iframe
-                        title={`Prévia de leitura de ${book.title} no Google Books`}
-                        src={sampleReading.googlePreview.embedUrl}
-                        className="w-full h-[460px] sm:h-[560px] border-0 bg-white"
-                        loading="lazy"
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Wikisource Chapter I text excerpt when available */}
-              {sampleReading.chapterExcerpt && (
-                <div className="space-y-2 pt-3 border-t border-slate-100">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-xs sm:text-sm font-semibold text-slate-900">
-                      {sampleReading.chapterExcerpt.heading}
-                    </h3>
-                    {sampleReading.chapterExcerpt.sourceUrl && (
-                      <a
-                        href={sampleReading.chapterExcerpt.sourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline"
-                      >
-                        <span>Continuar lendo na {sampleReading.chapterExcerpt.source}</span>
-                        <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                      </a>
-                    )}
-                  </div>
-                  <p className="text-sm leading-relaxed text-slate-700 whitespace-pre-line bg-slate-50 border border-slate-200/80 rounded-xl p-4">
-                    {sampleReading.chapterExcerpt.text}
-                  </p>
-                </div>
-              )}
-
-              {/* Optional custom publisher chapter PDF link */}
-              {onSaveSamplePdf && (
-                <form
-                  onSubmit={handleSubmitCustomPdf}
-                  className="pt-3 border-t border-slate-100 space-y-2"
-                >
-                  <label
-                    htmlFor={`sample-pdf-${book.id}`}
-                    className="block text-xs font-medium text-slate-700"
-                  >
-                    Anexar PDF de introdução da editora ou site (opcional)
-                  </label>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      id={`sample-pdf-${book.id}`}
-                      type="url"
-                      value={pdfInput}
-                      onChange={(e) => {
-                        setPdfInput(e.target.value);
-                        if (pdfError) setPdfError(null);
-                      }}
-                      placeholder="https://site-da-editora.../primeiros-capitulos.pdf"
-                      className="flex-1 h-11 sm:h-9 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl sm:rounded-lg text-slate-900 focus:outline-none focus:bg-white focus:border-blue-700"
-                    />
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="submit"
-                        className="px-4 min-h-[44px] sm:min-h-[36px] text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl sm:rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        Salvar PDF
-                      </button>
-                      {book.samplePdfUrl && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPdfInput('');
-                            setPdfError(null);
-                            onSaveSamplePdf(book.id, undefined);
-                          }}
-                          aria-label="Remover PDF anexado"
-                          className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] inline-flex items-center justify-center text-slate-500 hover:text-red-700 border border-slate-200 rounded-xl sm:rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  {pdfError && (
-                    <p role="alert" className="text-xs text-red-700">
-                      {pdfError}
-                    </p>
-                  )}
-                </form>
-              )}
+              <p className="text-xs text-slate-500">Fonte: {sampleReading.chapterExcerpt.source}</p>
             </div>
           )}
         </section>
@@ -582,17 +347,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
                       </p>
                     )}
                     <p>{authorProfile.bio}</p>
-                    {authorProfile.wikiUrl && (
-                      <a
-                        href={authorProfile.wikiUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline"
-                      >
-                        <span>Ler biografia completa na Wikipedia</span>
-                        <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                      </a>
-                    )}
+                    {authorProfile.wikiUrl && <p className="text-xs text-slate-500">Fonte: Wikipédia</p>}
                   </div>
                 </div>
               )}
@@ -744,17 +499,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
                   {bookContext.receptionText}
                 </p>
               )}
-              {bookContext.wikiUrl && (
-                <a
-                  href={bookContext.wikiUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline"
-                >
-                  <span>Ver artigo completo da obra na Wikipedia</span>
-                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                </a>
-              )}
+              {bookContext.wikiUrl && <p className="text-xs text-slate-500">Fonte: Wikipédia</p>}
             </div>
           )}
         </section>
@@ -784,17 +529,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
               {genreInfo.description && (
                 <div className="space-y-2">
                   <p>{genreInfo.description}</p>
-                  {genreInfo.wikiUrl && (
-                    <a
-                      href={genreInfo.wikiUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline"
-                    >
-                      <span>Saiba mais sobre {genreInfo.name} na Wikipedia</span>
-                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                    </a>
-                  )}
+                  {genreInfo.wikiUrl && <p className="text-xs text-slate-500">Fonte: Wikipédia</p>}
                 </div>
               )}
 
