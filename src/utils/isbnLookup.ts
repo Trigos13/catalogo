@@ -14,6 +14,7 @@ export interface IsbnLookupResult {
   provider: string;
   coverProvider: 'Amazon' | 'Google Books' | 'BrasilAPI' | 'Open Library' | 'Nenhuma';
   googleQuotaNote?: string;
+  googleV1Status?: 'ok' | 'quota' | 'off';
   amazonNote?: string;
   siteBreakdown: SiteExtractionInfo[];
 }
@@ -38,6 +39,14 @@ export interface UnifiedLookupApiResponse {
   openLibrary: (Record<string, any> & { verifiedCoverUrl?: string | null }) | null;
   coverProvider: 'Amazon' | 'Google Books' | 'BrasilAPI' | 'Open Library' | 'Nenhuma';
   primaryCoverUrl: string | null;
+  // API atual do Google Books (só vem quando o painel manda o título do catálogo)
+  googleV1?: {
+    status: 'ok' | 'quota' | 'off';
+    title?: string;
+    description?: string;
+    otherEdition?: boolean;
+    coverUrl?: string;
+  } | null;
 }
 
 export function sanitizeIsbn(raw: string): string {
@@ -248,7 +257,7 @@ export function mergeUnifiedLookupResponse(
 
   // Title & Subtitle
   const title = String(
-    br?.title ?? ol?.title ?? gb?.title ?? `Livro ${resolvedIsbn || data.query}`
+    br?.title ?? ol?.title ?? gb?.title ?? data.googleV1?.title ?? `Livro ${resolvedIsbn || data.query}`
   ).trim();
   const originalTitle =
     typeof br?.subtitle === 'string' && br.subtitle.trim()
@@ -354,6 +363,9 @@ export function mergeUnifiedLookupResponse(
   } else if (olNotes) {
     summary = olNotes;
     summarySource = 'Open Library';
+  } else if (data.googleV1?.description) {
+    summary = data.googleV1.description;
+    summarySource = data.googleV1.otherEdition ? 'Google Books (outra edição)' : 'Google Books';
   }
 
   // Related ISBNs
@@ -534,12 +546,16 @@ export function mergeUnifiedLookupResponse(
     book,
     provider: metadataProviders.join(' + ') || 'Consulta online',
     coverProvider: data.coverProvider,
+    googleV1Status: data.googleV1?.status,
     amazonNote,
     siteBreakdown,
   };
 }
 
-export async function lookupBookByIsbn(rawQuery: string): Promise<IsbnLookupResult> {
+export async function lookupBookByIsbn(
+  rawQuery: string,
+  catalogHints?: { title?: string; author?: string }
+): Promise<IsbnLookupResult> {
   const trimmed = rawQuery.trim();
   if (!trimmed) {
     throw new Error('Informe um ISBN (10 ou 13 dígitos) ou o título do livro.');
@@ -551,7 +567,10 @@ export async function lookupBookByIsbn(rawQuery: string): Promise<IsbnLookupResu
 
   // Primary path: unified backend aggregator (Amazon + Google Books Feed + BrasilAPI + Open Library)
   try {
-    const res = await fetch(`/api/books/lookup?q=${encodeURIComponent(trimmed)}`);
+    const params = new URLSearchParams({ q: trimmed });
+    if (catalogHints?.title) params.set('title', catalogHints.title);
+    if (catalogHints?.author) params.set('author', catalogHints.author);
+    const res = await fetch(`/api/books/lookup?${params}`);
     if (res.ok) {
       const data = (await res.json()) as UnifiedLookupApiResponse;
       return mergeUnifiedLookupResponse(data);

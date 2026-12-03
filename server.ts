@@ -125,6 +125,93 @@ async function queryGoogleBooksFeed(q: string, maxResults = 8): Promise<GoogleFe
   }
 }
 
+// API atual do Google Books (v1), com a chave GOOGLE_BOOKS_KEY do .env.local: traz a sinopse que o feed antigo não traz.
+// 'quota' = a cota do dia acabou (a busca do painel para e continua outro dia); 'off' = sem chave.
+type GoogleV1Status = 'ok' | 'quota' | 'off';
+export interface GoogleV1Extra {
+  status: GoogleV1Status;
+  title?: string;
+  description?: string;
+  otherEdition?: boolean;
+  coverUrl?: string;
+}
+
+async function queryGoogleBooksV1(q: string): Promise<{ items: any[]; status: GoogleV1Status }> {
+  const key = process.env.GOOGLE_BOOKS_KEY ?? '';
+  if (!key) return { items: [], status: 'off' };
+  const url = `https://www.googleapis.com/books/v1/volumes?${new URLSearchParams({ q, maxResults: '10', printType: 'books', key })}`;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (res.status === 429) return { items: [], status: 'quota' };
+    if (!res.ok) return { items: [], status: 'ok' };
+    const data = (await res.json()) as { items?: any[] };
+    return { items: data.items ?? [], status: 'ok' };
+  } catch {
+    return { items: [], status: 'ok' };
+  }
+}
+
+function v1Surname(author?: string): string {
+  const first = (author ?? '').split(';')[0].trim();
+  const raw = first.includes(',') ? first.split(',')[0] : first.split(/\s+/).pop() ?? '';
+  return raw.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
+}
+
+async function fetchGoogleV1Extra(
+  isbn: string | null,
+  title?: string,
+  author?: string
+): Promise<GoogleV1Extra> {
+  const surname = v1Surname(author);
+  const pick = (items: any[]) => {
+    let description: string | undefined;
+    let coverUrl: string | undefined;
+    let foundTitle: string | undefined;
+    for (const it of items) {
+      const v = it?.volumeInfo ?? {};
+      if (!isTitleCompatible(title, v.title)) continue;
+      const authors = (v.authors ?? []).join(' ').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      if (surname && authors && !authors.includes(surname)) continue;
+      const desc = typeof v.description === 'string' ? v.description.trim() : '';
+      if (!description && desc.length >= 80 && (!v.language || v.language.startsWith('pt'))) {
+        description = desc;
+        foundTitle ??= v.title;
+      }
+      const img = v.imageLinks?.thumbnail ?? v.imageLinks?.smallThumbnail;
+      if (!coverUrl && typeof img === 'string') {
+        coverUrl = img.replace(/^http:/, 'https:').replace('&edge=curl', '');
+        foundTitle ??= v.title;
+      }
+      if (description && coverUrl) break;
+    }
+    return { description, coverUrl, title: foundTitle };
+  };
+
+  let out: GoogleV1Extra = { status: 'ok' };
+  if (isbn) {
+    const r = await queryGoogleBooksV1(`isbn:${isbn}`);
+    if (r.status !== 'ok') return { status: r.status };
+    out = { status: 'ok', ...pick(r.items) };
+  }
+  if ((!out.description || !out.coverUrl) && title) {
+    const short = title.split(/[:;(]/)[0].trim();
+    const r = await queryGoogleBooksV1(surname ? `intitle:"${short}" inauthor:"${surname}"` : `intitle:"${short}"`);
+    if (r.status !== 'ok') return { ...out, status: r.status };
+    const more = pick(r.items);
+    if (!out.description && more.description) {
+      out.description = more.description;
+      out.otherEdition = true;
+      out.title ??= more.title;
+    }
+    if (!out.coverUrl && more.coverUrl) {
+      out.coverUrl = more.coverUrl;
+      out.title ??= more.title;
+    }
+  }
+  if (out.coverUrl && !(await probeImageUrl(out.coverUrl, 1200))) out.coverUrl = undefined;
+  return out;
+}
+
 async function fetchGoogleViewApiInfo(bibKey: string): Promise<GoogleViewApiEntry | null> {
   try {
     const url = `https://books.google.com/books?jscmd=viewapi&bibkeys=${encodeURIComponent(bibKey)}`;
@@ -184,7 +271,8 @@ async function fetchOpenLibrary(isbn: string): Promise<Record<string, unknown> |
 
 async function handleBookLookup(
   rawQuery: string,
-  hints?: { title?: string; author?: string }
+  hints?: { title?: string; author?: string },
+  v1Hints?: { title?: string; author?: string }
 ) {
   const cleanQuery = rawQuery.trim();
   const isbnMode = isLikelyIsbn(cleanQuery);
@@ -381,6 +469,19 @@ async function handleBookLookup(
     primaryCoverUrl = verifiedGoogleCoverUrl;
   }
 
+  // Falta sinopse ou capa: tenta a API atual do Google Books (só quando o painel manda o título do catálogo).
+  const hasSynopsis = [brasilApi?.synopsis, googleEntry?.description].some(
+    (s) => typeof s === 'string' && s.trim().length > 0
+  );
+  let googleV1: GoogleV1Extra | null = null;
+  if (v1Hints?.title && (!hasSynopsis || !primaryCoverUrl)) {
+    googleV1 = await fetchGoogleV1Extra(isbnMode ? resolvedIsbn : null, v1Hints.title, v1Hints.author);
+    if (!primaryCoverUrl && googleV1.coverUrl) {
+      coverProvider = 'Google Books';
+      primaryCoverUrl = googleV1.coverUrl;
+    }
+  }
+
   const effectiveViewability =
     googleViewInfo?.preview === 'full'
       ? 'view_all'
@@ -439,6 +540,7 @@ async function handleBookLookup(
       : null,
     coverProvider,
     primaryCoverUrl,
+    googleV1,
   };
 }
 
@@ -1403,7 +1505,13 @@ async function startServer() {
       return;
     }
     try {
-      const payload = await handleBookLookup(rawQuery);
+      const v1Title = String(req.query.title ?? '').trim();
+      const v1Author = String(req.query.author ?? '').trim();
+      const payload = await handleBookLookup(
+        rawQuery,
+        undefined,
+        v1Title ? { title: v1Title, author: v1Author || undefined } : undefined
+      );
       res.json(payload);
     } catch (err) {
       console.error('Erro em /api/books/lookup:', err);

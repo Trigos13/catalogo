@@ -356,7 +356,9 @@ export function enrichBookWithLookup(book: BookItem, lookupBook: BookItem): Book
   }
 
   const hasCustomSummary =
-    Boolean(book.summary) && book.summarySource !== 'Planilha Importada';
+    Boolean(book.summary) &&
+    book.summarySource !== 'Planilha Importada' &&
+    !book.summary.startsWith('Resumo não disponível');
   const hasLookupSummary =
     Boolean(lookupBook.summary) &&
     !lookupBook.summary.startsWith('Resumo não disponível');

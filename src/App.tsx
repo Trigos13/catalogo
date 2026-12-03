@@ -694,6 +694,7 @@ export default function App() {
     async (importedBooks: BookItem[]) => {
       if (importedBooks.length === 0) return;
       let enrichedCount = 0;
+      let quotaHit = false;
       const queue = [...importedBooks];
       const concurrency = 3;
 
@@ -717,10 +718,14 @@ export default function App() {
             continue;
           }
 
+          // Título e autor do catálogo: o servidor usa para buscar a sinopse na API atual do Google Books.
+          const hints = { title: book.title, author: (book.authors ?? '').split(';')[0] };
+          let v1Status: string | undefined;
           let matchedBook: BookItem | null = null;
           if (hasIsbn) {
             try {
-              const res = await lookupBookByIsbn(book.isbn);
+              const res = await lookupBookByIsbn(book.isbn, hints);
+              v1Status = res.googleV1Status;
               if (isTitleCompatible(book.title, res.book.title)) {
                 matchedBook = res.book;
               }
@@ -729,9 +734,10 @@ export default function App() {
             }
           }
 
-          if (!matchedBook && titleAuthorQuery) {
+          if (!matchedBook && titleAuthorQuery && v1Status !== 'quota') {
             try {
-              const res = await lookupBookByIsbn(titleAuthorQuery);
+              const res = await lookupBookByIsbn(titleAuthorQuery, v1Status ? undefined : hints);
+              v1Status ??= res.googleV1Status;
               if (isTitleCompatible(book.title, res.book.title)) {
                 matchedBook = res.book;
               }
@@ -740,13 +746,22 @@ export default function App() {
             }
           }
 
+          if (v1Status === 'quota') {
+            // Cota do dia acabou: este livro e os seguintes ficam para a próxima vez que o painel abrir.
+            quotaHit = true;
+            queue.length = 0;
+            break;
+          }
+          const checked = v1Status === 'off' ? {} : { googleV1Checked: true };
+
           if (matchedBook) {
-            updateBookInLists(book.id, (current) =>
-              enrichBookWithLookup(current, matchedBook)
-            );
+            updateBookInLists(book.id, (current) => ({
+              ...enrichBookWithLookup(current, matchedBook),
+              ...checked,
+            }));
             enrichedCount += 1;
           } else {
-            updateBookInLists(book.id, (b) => ({ ...b, enrichmentPending: false }));
+            updateBookInLists(book.id, (b) => ({ ...b, enrichmentPending: false, ...checked }));
           }
         }
       };
@@ -755,7 +770,11 @@ export default function App() {
         Array.from({ length: Math.min(concurrency, importedBooks.length) }, () => worker())
       );
 
-      if (enrichedCount > 0) {
+      if (quotaHit) {
+        showNotice(
+          `A cota do dia do Google Books acabou (${enrichedCount} livro(s) completados). O resto continua quando o painel abrir de novo amanhã.`
+        );
+      } else if (enrichedCount > 0) {
         showNotice(
           `Dados faltantes e capas preenchidos automaticamente para ${enrichedCount} livro(s).`
         );
@@ -764,19 +783,24 @@ export default function App() {
     [showNotice, updateBookInLists]
   );
 
-  // Ao abrir o painel, retoma a busca dos livros que ficaram pendentes (painel fechado ou recarregado no meio).
+  // Ao abrir o painel, retoma a busca dos livros que ficaram pendentes (painel fechado ou recarregado no meio)
+  // e busca de novo, uma vez, os que ainda estão sem resumo ou sem capa (agora com a API atual do Google Books).
   const resumedEnrichmentRef = useRef(false);
   useEffect(() => {
     if (!isPanel || !panelUnlocked || !catalogLoaded || resumedEnrichmentRef.current) return;
     resumedEnrichmentRef.current = true;
     const seen = new Set<string>();
     const pending = [...day1Books, ...day2Books].filter((b) => {
-      if (!b.enrichmentPending || seen.has(b.id)) return false;
+      const missing =
+        !b.coverUrl ||
+        b.summarySource === 'Planilha Importada' ||
+        (b.summary ?? '').startsWith('Resumo não disponível');
+      if (seen.has(b.id) || !(b.enrichmentPending || (missing && !b.googleV1Checked))) return false;
       seen.add(b.id);
       return true;
     });
     if (pending.length === 0) return;
-    showNotice(`Retomando a busca de capa e resumo de ${pending.length} livro(s) pendente(s)...`);
+    showNotice(`Buscando capa e resumo de ${pending.length} livro(s) que ainda estão sem eles...`);
     void enrichImportedBooks(pending);
   }, [isPanel, panelUnlocked, catalogLoaded, day1Books, day2Books, enrichImportedBooks, showNotice]);
 

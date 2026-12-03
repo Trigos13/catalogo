@@ -37,6 +37,8 @@ export interface BookItem {
   sourcesUsed?: string[];
   importedFromSpreadsheet?: boolean;
   enrichmentPending?: boolean;
+  // Já passou pela API atual do Google Books (para não gastar a cota de novo no mesmo livro).
+  googleV1Checked?: boolean;
   // Nacionalidade do 1º autor pela Wikidata (BR/PT; '' = não achou). Separa a CDD 869.
   authorNationality?: 'BR' | 'PT' | '';
 }
