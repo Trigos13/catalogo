@@ -102,7 +102,7 @@ export function probeRealImage(url: string, timeoutMs = 4000): Promise<boolean> 
 function normalizeLanguage(raw?: string): string {
   const val = (raw ?? '').trim().toLowerCase();
   if (!val || val === 'pt' || val === 'por' || val === 'pt-br' || val.includes('portug')) {
-    return 'Portugues';
+    return 'Português';
   }
   if (val === 'en' || val === 'eng' || val.includes('english') || val.includes('ingl')) {
     return 'Inglês';
@@ -210,7 +210,7 @@ export function mapBrasilApiResponse(
       Array.isArray(data.subjects) && data.subjects.length > 0
         ? String(data.subjects[0])
         : 'Literatura Geral',
-    language: 'Portugues',
+    language: 'Português',
     unit: 'Biblioteca Sinhá Junqueira',
     physicalDesc:
       Number.isFinite(pageCount) && pageCount > 0 ? `${pageCount} p.` : 'Não informado',

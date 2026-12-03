@@ -630,13 +630,6 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                   <dt className="font-semibold text-slate-600">Publicação:</dt>
                   <dd className="text-slate-900">
                     {selectedBook.publication}
-                    {(selectedBook.publishedFullDate ??
-                      activeDossier?.extraCatalogFields.publishedFullDate) &&
-                    (selectedBook.publishedFullDate ??
-                      activeDossier?.extraCatalogFields.publishedFullDate) !==
-                      selectedBook.year
-                      ? ` (Data: ${selectedBook.publishedFullDate ?? activeDossier?.extraCatalogFields.publishedFullDate})`
-                      : ''}
                   </dd>
 
                   {activeDossier?.openLibraryDetails.firstPublishYear && (
@@ -655,9 +648,11 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                     activeDossier?.extraCatalogFields.dimensions
                       ? ` ; ${activeDossier.extraCatalogFields.dimensions}`
                       : ''}
-                    {(selectedBook.format ?? activeDossier?.extraCatalogFields.format)
-                      ? ` · ${selectedBook.format ?? activeDossier?.extraCatalogFields.format}`
-                      : ''}
+                    {/* "eBook" vem do Google e confunde: o exemplar da biblioteca é impresso. */}
+                    {(() => {
+                      const fmt = selectedBook.format ?? activeDossier?.extraCatalogFields.format;
+                      return fmt && !/ebook|digital/i.test(fmt) ? ` · ${fmt}` : '';
+                    })()}
                   </dd>
 
                   {selectedBook.series && (
@@ -975,6 +970,20 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                   </article>
                 );
               })
+            )}
+            {/* Sem isto, quem não abre os filtros só vê os 12 primeiros livros. */}
+            {visibleBooks.length > 0 && totalMatching > visibleBooks.length && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = ([24, 48] as CatalogPageSize[]).find((n) => n >= totalMatching) ?? 48;
+                  handleChangePageSize(next);
+                  onTrackCatalogEvent('Mostrou mais livros', 'Catálogo', `${visibleBooks.length} → ${Math.min(next, totalMatching)} de ${totalMatching}`);
+                }}
+                className="w-full min-h-[48px] inline-flex items-center justify-center px-6 text-base uppercase text-blue-700 bg-white border border-blue-700 hover:bg-blue-50 transition-colors cursor-pointer"
+              >
+                Mostrar mais livros ({totalMatching - visibleBooks.length})
+              </button>
             )}
           </div>
         </div>

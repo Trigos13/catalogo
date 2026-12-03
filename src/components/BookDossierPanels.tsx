@@ -164,7 +164,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
 
       {!isDay2 && sourcesChecked.length > 0 && (
         <p className="text-xs text-slate-500 px-1">
-          Fontes consultadas para este livro: {sourcesChecked.join(' · ')}
+          Fontes consultadas para este livro: {sourcesChecked.map((x) => (x === 'Wikipedia' ? 'Wikipédia' : x)).join(' · ')}
         </p>
       )}
 
@@ -354,7 +354,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
                         {authorProfile.description}
                       </p>
                     )}
-                    <p className="whitespace-pre-line">{authorProfile.bio}</p>
+                    <p className="whitespace-pre-line">{authorProfile.bio.replace(/([a-zà-ú)])\.([A-ZÀ-Ú])/g, '$1. $2')}</p>
                     {(authorProfile.wikiUrl || authorProfile.bioSource) && (
                       <p className="text-xs text-slate-500">Fonte: {authorProfile.bioSource ?? 'Wikipédia'}</p>
                     )}

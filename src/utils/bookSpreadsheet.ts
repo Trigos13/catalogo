@@ -275,7 +275,7 @@ export function parseBookSpreadsheetRows(
       publication,
       year,
       area: documentType !== 'Livro' ? documentType : 'Literatura Geral',
-      language: 'Portugues',
+      language: 'Português',
       unit,
       physicalDesc,
       series,
