@@ -33,6 +33,7 @@ export interface BookDossierData {
     name: string;
     description?: string;
     bio?: string;
+    bioSource?: string; // "Wikidata" quando não há artigo na Wikipédia em português
     photoUrl?: string;
     wikiUrl?: string;
     otherBooks: BookDossierCarouselItem[];

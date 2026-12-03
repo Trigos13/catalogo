@@ -551,13 +551,16 @@ async function searchWikiTitle(lang: 'pt' | 'en', query: string): Promise<string
   }
 }
 
-async function fetchWikiPlainExtract(lang: 'pt' | 'en', pageTitle: string): Promise<string | null> {
+async function fetchWikiPlainExtract(lang: 'pt' | 'en', pageTitle: string, retry = 1): Promise<string | null> {
   try {
     const url = `https://${lang}.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&titles=${encodeURIComponent(pageTitle)}&format=json`;
+    // Artigos grandes (Machado de Assis) passam de 5 s: espera mais e tenta de novo uma vez.
     const res = await fetch(url, {
       headers: WIKI_HEADERS,
-      signal: AbortSignal.timeout(5000),
-    });
+      signal: AbortSignal.timeout(12000),
+    }).catch(() => null);
+    if (!res && retry > 0) return fetchWikiPlainExtract(lang, pageTitle, retry - 1);
+    if (!res) return null;
     if (!res.ok) return null;
     const data = await res.json();
     const pages = data?.query?.pages;
@@ -650,43 +653,36 @@ async function resolveWikipediaAuthor(authorName: string) {
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
+    // Basta o primeiro e o último nome ("João Carrascoza" vale para "João Anzanello Carrascoza").
     const tokens = normAuthor.split(/\s+/).filter((t) => t.length >= 3);
-    if (!tokens.every((t) => sNorm.includes(t))) {
+    const ends = tokens.length > 1 ? [tokens[0], tokens[tokens.length - 1]] : tokens;
+    if (!ends.every((t) => sNorm.includes(t))) {
       return null;
     }
     return summary;
   };
 
+  // Só em português: o site é para uma biblioteca brasileira, nada em inglês.
   let hit = await trySummary('pt', authorName);
   if (!hit) {
     const ptTitle = await searchWikiTitle('pt', `${authorName} escritor`);
     if (ptTitle) hit = await trySummary('pt', ptTitle);
   }
-  if (!hit) {
-    hit = await trySummary('en', authorName);
-  }
-  if (!hit) {
-    const enTitle = await searchWikiTitle('en', `${authorName} author`);
-    if (enTitle) hit = await trySummary('en', enTitle);
-  }
-  if (!hit) return null;
+  if (!hit) return resolveWikidataAuthor(authorName);
 
-  // Biografia maior: a introdução inteira do artigo e a seção de vida/biografia, cortadas num parágrafo.
+  // Biografia maior: a introdução e as seções de texto corrido (não as listas de obras, prêmios, referências).
   let bio = hit.extract;
-  const lang = hit.pageUrl?.includes('://en.') ? 'en' : 'pt';
-  const full = await fetchWikiPlainExtract(lang, hit.title);
+  const full = await fetchWikiPlainExtract('pt', hit.title);
   if (full) {
     const sections = full.split(/\n(?===[^=])/);
-    const intro = sections[0].trim();
-    const life = sections.find((s) =>
-      /^==\s*(biografia|vida|vida e obra|vida pessoal|primeiros anos|infância|carreira|biography|life|early life)\b/i.test(s)
-    );
-    const paragraphs = [intro, life?.replace(/^==[^\n]*==\s*/, '')]
-      .filter(Boolean)
+    const LISTS = /^==\s*(obras|publica|livros|bibliografia|antologias|prêmios|premios|premiações|reconhecimentos|homenagens|referências|referencias|notas|ligações|ver também|filmografia|discografia|teatro|literatura\/)/i;
+    const paragraphs = sections
+      .filter((sec, i) => i === 0 || !LISTS.test(sec))
+      .map((sec) => sec.replace(/^==[^\n]*==\s*/, ''))
       .join('\n')
       .split('\n')
       .map((p) => p.trim())
-      .filter((p) => p && !/^=+.*=+$/.test(p));
+      .filter((p) => p.length > 40 && !/^=+.*=+$/.test(p)); // linhas curtas costumam ser itens de lista
     const kept: string[] = [];
     let size = 0;
     for (const p of paragraphs) {
@@ -703,6 +699,46 @@ async function resolveWikipediaAuthor(authorName: string) {
     bio,
     photoUrl: hit.thumbnailUrl,
     wikiUrl: hit.pageUrl,
+  };
+}
+
+// Sem artigo na Wikipédia em português: uma frase com os dados da Wikidata (descrição, nascimento).
+async function resolveWikidataAuthor(authorName: string) {
+  const search = await fetchWikidata(
+    `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(authorName)}&language=pt&uselang=pt&type=item&limit=5&format=json`
+  );
+  const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+  const hits: any[] = search?.search ?? [];
+  const hit =
+    hits.find((h) => /escrit|autor|poeta|romancista|jornalista|contista|cronista|dramaturgo/i.test(String(h.description ?? ''))) ??
+    hits.find((h) => !h.description && norm(String(h.label ?? '')) === norm(authorName));
+  if (!hit) return null;
+  const ent = await fetchWikidata(
+    `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${hit.id}&props=claims|labels&languages=pt&format=json`
+  );
+  const claims = ent?.entities?.[hit.id]?.claims ?? {};
+  const value = (prop: string) => claims[prop]?.[0]?.mainsnak?.datavalue?.value;
+  if (!hit.description && !(claims.P31 ?? []).some((c: any) => c.mainsnak?.datavalue?.value?.id === 'Q5')) return null;
+  const year = String(value('P569')?.time ?? '').match(/^\+(\d{4})/)?.[1];
+  const placeId = value('P19')?.id;
+  const jobId = value('P106')?.id;
+  const ids = [placeId, jobId].filter(Boolean);
+  const labels = ids.length
+    ? await fetchWikidata(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.join('|')}&props=labels&languages=pt&format=json`)
+    : null;
+  const label = (id?: string) => (id ? labels?.entities?.[id]?.labels?.pt?.value : undefined);
+  const place = label(placeId);
+  const what = hit.description ?? label(jobId);
+  if (!what) return null;
+  const name = String(ent?.entities?.[hit.id]?.labels?.pt?.value ?? hit.label ?? authorName);
+  const born = [place, year].filter(Boolean).join(', ');
+  return {
+    name,
+    description: hit.description,
+    bio: `${name}${born ? ` (${born})` : ''} é ${what}.`,
+    bioSource: 'Wikidata',
+    photoUrl: undefined,
+    wikiUrl: undefined,
   };
 }
 
@@ -1151,6 +1187,7 @@ async function handleBookDossier(params: {
       name: wikiAuthor?.name ?? (primaryAuthor || params.author),
       description: wikiAuthor?.description,
       bio: wikiAuthor?.bio,
+      bioSource: wikiAuthor && 'bioSource' in wikiAuthor ? wikiAuthor.bioSource : undefined,
       photoUrl: wikiAuthor?.photoUrl,
       wikiUrl: wikiAuthor?.wikiUrl,
       otherBooks,
