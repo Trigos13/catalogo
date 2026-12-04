@@ -268,7 +268,13 @@ export default function App() {
     if (isPanel && !panelUnlocked) return;
     setCatalogLoaded(false);
     let cancelled = false;
-    fetch(STATIC_SITE ? 'catalogo.json' : '/api/catalog', { cache: 'no-cache' })
+    // Site publicado: só o arquivo do dia do link (metade do tamanho); sem ele (publicação antiga), o catálogo inteiro.
+    const load = STATIC_SITE
+      ? fetch(`catalogo-dia${activeDay === 'day2' ? 2 : 1}.json`, { cache: 'no-cache' }).then((res) =>
+          res.ok ? res : fetch('catalogo.json', { cache: 'no-cache' })
+        )
+      : fetch('/api/catalog', { cache: 'no-cache' });
+    load
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { day1?: BookItem[]; day2?: BookItem[]; updatedAt?: string | null } | null) => {
         if (cancelled || !data || !Array.isArray(data.day1) || !Array.isArray(data.day2)) return;

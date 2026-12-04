@@ -1460,17 +1460,28 @@ async function startServer() {
         const c = covers.get(b.id);
         return b.coverUrl || !c ? b : { ...b, coverUrl: c.url, coverSource: c.provider };
       });
+    const updatedAt = new Date().toISOString();
     fs.writeFileSync(
       path.join(publicDir, 'catalogo.json'),
-      JSON.stringify({ day1: withCover(catalog.day1), day2: withCover(catalog.day2), updatedAt: new Date().toISOString() })
+      JSON.stringify({ day1: withCover(catalog.day1), day2: withCover(catalog.day2), updatedAt })
     );
+    // Mais rápido no celular: um arquivo por dia (o participante só baixa o do seu dia), sem os campos que a tela não usa.
+    const PRIVATE_FIELDS = ['sourcesUsed', 'amazonSearchUrl', 'enrichmentPending', 'googleV1Checked', 'importedFromSpreadsheet'];
+    const slim = (list: any[]) =>
+      withCover(list).map((b) => {
+        const copy = { ...b };
+        for (const k of PRIVATE_FIELDS) delete copy[k];
+        return copy;
+      });
+    fs.writeFileSync(path.join(publicDir, 'catalogo-dia1.json'), JSON.stringify({ day1: slim(catalog.day1), day2: [], updatedAt }));
+    fs.writeFileSync(path.join(publicDir, 'catalogo-dia2.json'), JSON.stringify({ day1: [], day2: slim(catalog.day2), updatedAt }));
 
     if (!fs.existsSync(path.join(__dirname, '.git'))) {
       publishState.message = 'Arquivos prontos em public/. Esta pasta ainda não está ligada ao GitHub (veja PUBLICAR.md).';
       return;
     }
     publishState.message = 'Enviando ao GitHub…';
-    runGit(['add', 'public/catalogo.json', 'public/dossie']);
+    runGit(['add', 'public/catalogo.json', 'public/catalogo-dia1.json', 'public/catalogo-dia2.json', 'public/dossie']);
     if (runGit(['status', '--porcelain', '--', 'public']).trim()) {
       runGit(['commit', '-m', 'Atualiza catálogo']);
     }
