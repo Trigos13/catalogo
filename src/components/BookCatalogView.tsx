@@ -13,6 +13,7 @@ import {
   Search,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import type { BookItem } from '../data/books';
 import type { ActivityStatus, DayId } from '../types/monitoring';
@@ -299,6 +300,22 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
     onChangeFilters({ ...filters, pageSize });
   };
 
+  // Filtros ligados, mostrados logo acima da lista (ex.: depois de "Ver todas as obras de X" na ficha).
+  const activeChips: { key: FacetKey | 'query'; value: string }[] = [
+    ...(filters.query.trim() ? [{ key: 'query' as const, value: filters.query.trim() }] : []),
+    ...(['authors', 'areas', 'years', 'documentTypes', 'languages', 'units'] as FacetKey[]).flatMap((key) =>
+      filters[key].map((value) => ({ key, value }))
+    ),
+  ];
+  const handleRemoveChip = (chip: { key: FacetKey | 'query'; value: string }) => {
+    if (chip.key === 'query') {
+      onChangeFilters({ ...filters, query: '' });
+      onTrackCatalogEvent('Tirou filtro', 'Catálogo', `busca: ${chip.value}`);
+    } else {
+      handleToggleFacet(chip.key, chip.value);
+    }
+  };
+
   const handleClearFilters = () => {
     onChangeFilters({
       ...filters,
@@ -455,6 +472,32 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                 </span>
               </button>
             </div>
+
+            {activeChips.length > 0 && (
+              <div className="w-full flex flex-wrap items-center gap-2" aria-label="Filtros ativos">
+                {activeChips.map((chip) => (
+                  <button
+                    key={`${chip.key}:${chip.value}`}
+                    type="button"
+                    onClick={() => handleRemoveChip(chip)}
+                    aria-label={`Tirar o filtro ${chip.value}`}
+                    className="inline-flex items-center gap-1.5 max-w-full pl-3 pr-2 min-h-[36px] text-xs font-semibold text-blue-900 bg-blue-50 border border-blue-200 hover:bg-blue-100 rounded-full transition-colors cursor-pointer"
+                  >
+                    <span className="truncate">{chip.key === 'query' ? `“${chip.value}”` : chip.value}</span>
+                    <X className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  </button>
+                ))}
+                {activeChips.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={handleClearFilters}
+                    className="px-2 min-h-[36px] text-xs font-semibold text-slate-600 hover:text-slate-900 underline underline-offset-2 cursor-pointer"
+                  >
+                    Limpar tudo
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </section>
@@ -839,6 +882,8 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
             onFilterByAuthor={(authorName) => {
               onChangeFilters({ ...filters, query: authorName });
               onSelectBook(null);
+              // A ficha costuma estar rolada para baixo: volta ao topo, onde aparece o filtro ligado.
+              window.scrollTo({ top: 0 });
               onTrackCatalogEvent('Filtrou por autor conectado', selectedBook.title, authorName);
             }}
             onTrackCatalogEvent={onTrackCatalogEvent}
