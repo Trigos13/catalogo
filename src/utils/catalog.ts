@@ -275,9 +275,14 @@ export function computeCatalogFacets(
       (b) => matchesQuery(b, filters.query) && matchesFacetSelections(b, filters, def.key)
     );
 
+    // Uma passada só pelos livros (antes era livros × valores: 10 s com 1.800 livros).
+    const counts = new Map<string, number>();
+    for (const b of matchingBooks) {
+      for (const v of new Set(valuesOf(b))) counts.set(v, (counts.get(v) ?? 0) + 1);
+    }
     const options: FacetOption[] = orderedValues.map((val) => ({
       value: val,
-      count: matchingBooks.filter((b) => valuesOf(b).includes(val)).length,
+      count: counts.get(val) ?? 0,
       selected: filters[def.key].includes(val),
     }));
     // Autores: quem tem mais livros primeiro (empate: ordem alfabética).

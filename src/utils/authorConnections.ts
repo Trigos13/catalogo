@@ -96,7 +96,21 @@ function splitPeopleTokens(raw?: string): string[] {
     });
 }
 
+// As pessoas de cada livro são calculadas uma vez só (as conexões comparam cada livro com o catálogo inteiro).
+const peopleCache = new WeakMap<BookItem, { authors: PersonEntry[]; collaborators: PersonEntry[] }>();
+
 export function extractPeopleFromBook(book: BookItem): {
+  authors: PersonEntry[];
+  collaborators: PersonEntry[];
+} {
+  const cached = peopleCache.get(book);
+  if (cached) return cached;
+  const result = computePeopleFromBook(book);
+  peopleCache.set(book, result);
+  return result;
+}
+
+function computePeopleFromBook(book: BookItem): {
   authors: PersonEntry[];
   collaborators: PersonEntry[];
 } {
