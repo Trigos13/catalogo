@@ -46,8 +46,7 @@ import {
   isTitleCompatible,
 } from './utils/bookSpreadsheet';
 import { lookupBookByIsbn } from './utils/isbnLookup';
-import { sendLogsToSheet, sentKey } from './utils/logSender';
-import { STATIC_SITE } from './utils/site';
+import { sendLogsToSheet, sentKey } from './utils/logSender';import { STATIC_SITE } from './utils/site';
 
 const STORAGE_KEY = 'monitor_pesquisa_logs_v1';
 const BOOKS_DAY1_STORAGE_KEY = 'monitor_pesquisa_books_day1_v1';
@@ -75,17 +74,23 @@ const ORIGIN_FROM_URL =
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, '')
     .slice(0, 20) || 'link';
-// Cada participante precisa de um id próprio: vem do link (".../?p=ana") ou é sorteado e guardado no aparelho.
+// Código do participante: sorteado no próprio aparelho na primeira visita e guardado lá (nada a preencher).
+// Não vem de nada da pessoa, então ninguém consegue saber quem ela é. O link não leva nome nem código,
+// a não ser nos testes ("?p=teste-...").
+const PARTICIPANT_CODE_KEY = 'monitor_codigo_v2';
 const participantId = (): string => {
-  const fromUrl = new URLSearchParams(window.location.search).get('p')?.trim().slice(0, 40);
-  if (fromUrl) return fromUrl;
-  const random = `p_${Math.random().toString(36).slice(2, 8)}`;
+  const fromUrl = new URLSearchParams(window.location.search).get('p')?.trim().slice(0, 40) ?? '';
+  if (/^teste/i.test(fromUrl)) return fromUrl;
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  const random = `p_${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
   try {
-    const saved = localStorage.getItem('monitor_participante');
-    if (saved) return saved;
-    localStorage.setItem('monitor_participante', random);
+    localStorage.removeItem('monitor_participante'); // versões antigas
+    localStorage.removeItem('monitor_codigo_v1');
+    const saved = localStorage.getItem(PARTICIPANT_CODE_KEY) ?? '';
+    if (/^p_[0-9a-f]{12}$/.test(saved)) return saved;
+    localStorage.setItem(PARTICIPANT_CODE_KEY, random);
   } catch {
-    // Sem armazenamento: id só desta visita
+    // Sem armazenamento: código só desta visita
   }
   return random;
 };
@@ -219,11 +224,19 @@ export default function App() {
   // Persist logs & day-specific books to localStorage
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(logs));
+      // No aparelho do participante fica só o que ainda não chegou à planilha (e o registro aberto agora).
+      const toKeep = isPanel
+        ? logs
+        : logs.filter(
+            (l) =>
+              l.source === 'realtime' &&
+              (l.id === activeLogIdRef.current || sentLogsRef.current[l.id] !== sentKey(l))
+          );
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(toKeep));
     } catch {
       // Ignore quota errors
     }
-  }, [logs]);
+  }, [logs, isPanel]);
 
   useEffect(() => {
     try {
@@ -355,6 +368,8 @@ export default function App() {
 
   const createLiveLogEntry = useCallback(
     (day: DayId, page: string, section: string, action: string, extra?: Partial<ActivityLog>): string => {
+      // Segurança: participante sem código não registra nada.
+      if (!isPanel && !visitorId.trim()) return '';
       const id = `live-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const now = new Date();
       const entry: ActivityLog = {
@@ -408,7 +423,7 @@ export default function App() {
       clickCountRef.current = 0;
       return id;
     },
-    [day1Date, day2Date, visitorId]
+    [day1Date, day2Date, visitorId, isPanel]
   );
 
   // Initialize first live entry when tracking starts if none exists
