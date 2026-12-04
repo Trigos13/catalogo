@@ -145,7 +145,9 @@ export default function App() {
   const [liveElapsedSeconds, setLiveElapsedSeconds] = useState(0);
 
   // Workspace & filter controls
+  // Participante não usa livros guardados no aparelho (podiam ser de um catálogo antigo): espera o publicado.
   const [day1Books, setDay1Books] = useState<BookItem[]>(() => {
+    if (!isPanelHash()) return [];
     try {
       const saved =
         localStorage.getItem(BOOKS_DAY1_STORAGE_KEY) ??
@@ -162,6 +164,7 @@ export default function App() {
   });
 
   const [day2Books, setDay2Books] = useState<BookItem[]>(() => {
+    if (!isPanelHash()) return [];
     try {
       const saved = localStorage.getItem(BOOKS_DAY2_STORAGE_KEY);
       if (saved) {
@@ -238,21 +241,26 @@ export default function App() {
     }
   }, [logs, isPanel]);
 
+  // Só o painel guarda os livros no aparelho; o participante apaga cópias antigas.
   useEffect(() => {
     try {
+      if (!isPanel) {
+        [BOOKS_DAY1_STORAGE_KEY, BOOKS_DAY2_STORAGE_KEY, LEGACY_BOOKS_STORAGE_KEY].forEach((k) => localStorage.removeItem(k));
+        return;
+      }
       localStorage.setItem(BOOKS_DAY1_STORAGE_KEY, JSON.stringify(day1Books));
     } catch {
       // Ignore quota errors
     }
-  }, [day1Books]);
+  }, [day1Books, isPanel]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(BOOKS_DAY2_STORAGE_KEY, JSON.stringify(day2Books));
+      if (isPanel) localStorage.setItem(BOOKS_DAY2_STORAGE_KEY, JSON.stringify(day2Books));
     } catch {
       // Ignore quota errors
     }
-  }, [day2Books]);
+  }, [day2Books, isPanel]);
 
   // Catálogo no servidor. Participante: só lê. Painel: lê ao entrar (o servidor manda) e grava cada mudança.
   const [catalogLoaded, setCatalogLoaded] = useState(false);
@@ -1183,7 +1191,12 @@ export default function App() {
           )}
         </div>
 
-        {workspaceView === 'catalog' || !isResearcher ? (
+        {!isPanel && !catalogLoaded ? (
+          <div role="status" className="flex flex-col items-center justify-center gap-3 py-24 text-slate-600">
+            <span className="w-8 h-8 border-2 border-slate-300 border-t-blue-700 rounded-full animate-spin" aria-hidden="true" />
+            <span className="text-sm">Carregando o catálogo...</span>
+          </div>
+        ) : workspaceView === 'catalog' || !isResearcher ? (
           <BookCatalogView
             participantView={!isResearcher}
             books={activeBooks}
