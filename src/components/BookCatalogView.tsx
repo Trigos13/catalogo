@@ -70,30 +70,35 @@ interface BookCatalogViewProps {
 
 const BookCover: React.FC<{ book: BookItem; large?: boolean; small?: boolean }> = ({ book, large, small }) => {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const showImage = Boolean(book.coverUrl) && failedUrl !== book.coverUrl;
-  // Sem capa: uma capa feita na hora, com o título e o autor sobre a cor do livro.
+  const imageReady = showImage && loadedUrl === book.coverUrl;
+  // Sem capa (ou enquanto a imagem carrega): uma capa feita na hora, com o título e o autor sobre a cor do livro.
   const author = bookAuthors(book)[0] ?? '';
 
   return (
     <div
       className={`relative shrink-0 overflow-hidden select-none ${
         small ? 'w-16' : large ? 'w-28 sm:w-52' : 'w-24 sm:w-32'
-      } ${showImage ? '' : 'aspect-[2/3]'}`}
-      style={showImage ? undefined : { backgroundColor: book.coverTone || '#334155' }}
+      } ${imageReady ? '' : 'aspect-[2/3]'}`}
+      style={imageReady ? undefined : { backgroundColor: book.coverTone || '#334155' }}
     >
-      {showImage && book.coverUrl ? (
+      {showImage && book.coverUrl && (
         <img
           key={book.coverUrl}
           src={book.coverUrl}
           alt={`Capa do livro ${book.title}`}
           referrerPolicy="no-referrer"
+          onLoad={() => setLoadedUrl(book.coverUrl ?? null)}
           onError={() => setFailedUrl(book.coverUrl ?? null)}
-          className="block w-full h-auto"
+          className={imageReady ? 'block w-full h-auto' : 'absolute inset-0 w-full h-full object-cover opacity-0'}
         />
-      ) : (
+      )}
+      {!imageReady && (
         <div
-          role="img"
-          aria-label={`Capa do livro ${book.title}`}
+          role={showImage ? undefined : 'img'}
+          aria-label={showImage ? undefined : `Capa do livro ${book.title}`}
+          aria-hidden={showImage || undefined}
           className={`absolute inset-0 flex flex-col justify-between text-white bg-gradient-to-b from-white/10 to-black/25 ${
             small ? 'p-1.5' : 'p-2.5 sm:p-3'
           }`}
@@ -137,6 +142,10 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
   onUpdateCover,
   participantView = false,
 }) => {
+  // Dia 1 = alta densidade: a lista mostra mais de cada livro. Dia 2 = média: só capa, título e autor.
+  const isDay1List = activeDay !== 'day2';
+  const listPublisher = (b: BookItem) =>
+    b.publisher || (b.publication.split(':')[1] ?? '').split(',')[0].trim();
   const [expandedSummaries, setExpandedSummaries] = useState<Record<string, boolean>>({});
   const [isDetailSummaryOpen, setIsDetailSummaryOpen] = useState(true);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
@@ -784,6 +793,8 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
           </div>
 
           {/* Collapsible Resumo Section (NO Exemplares) */}
+          {/* Sem resumo de verdade, a seção some: "Resumo não disponível" no topo da ficha não ajuda ninguém. */}
+          {bookSummary(selectedBook) && (
           <section data-parte="Resumo" className="order-2 sm:order-none bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden">
             <button
               type="button"
@@ -803,8 +814,8 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
 
             {isDetailSummaryOpen && (
               <div className="p-5 sm:p-6 border-t border-slate-100 space-y-3 text-sm sm:text-[15px] leading-relaxed text-slate-700">
-                <p>{bookSummary(selectedBook) || 'Resumo não disponível no acervo.'}</p>
-                {bookSummary(selectedBook) && selectedBook.summarySource && (
+                <p>{bookSummary(selectedBook)}</p>
+                {selectedBook.summarySource && (
                   <p className="text-xs text-slate-500">
                     Fonte: {selectedBook.summarySource}
                   </p>
@@ -812,6 +823,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
               </div>
             )}
           </section>
+          )}
 
           <div className="order-4 sm:order-none">
           <BookDossierPanels
@@ -962,10 +974,17 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                       <span className="min-w-0 flex-1">
                         <span className="block text-base font-medium text-slate-900 leading-snug">{book.title}</span>
                         <span className="block mt-0.5 text-sm text-slate-600">
-                          {bookAuthors(book).join(', ') || book.authors} · {book.year}
+                          {bookAuthors(book).join(', ') || book.authors}
+                          {isDay1List && ` · ${book.year}`}
                         </span>
-                        {summaryText && (
-                          <span className="mt-1 text-sm text-[#464646] leading-snug line-clamp-2">
+                        {/* Dia 1 (alta densidade): editora, área e 3 linhas de resumo. Dia 2: só título e autor. */}
+                        {isDay1List && (
+                          <span className="block mt-0.5 text-xs text-slate-500">
+                            {[listPublisher(book), bookArea(book)].filter(Boolean).join(' · ')}
+                          </span>
+                        )}
+                        {isDay1List && summaryText && (
+                          <span className="mt-1 text-sm text-[#464646] leading-snug line-clamp-3">
                             {summaryText}
                           </span>
                         )}
@@ -996,7 +1015,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
 
                       <dl className="text-sm">
                         <dt className="font-bold text-slate-800">Autor(es):</dt>
-                        <dd className="pl-6 sm:pl-9 text-[#464646]">{book.authors}</dd>
+                        <dd className="pl-6 sm:pl-9 text-[#464646]">{bookAuthors(book).join('; ') || book.authors}</dd>
 
                         {book.collaborators && (
                           <>
@@ -1005,14 +1024,20 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                           </>
                         )}
 
-                        <dt className="font-bold text-slate-800">Publicação:</dt>
-                        <dd className="pl-6 sm:pl-9 text-[#464646]">
-                          {book.publication}
-                          {book.edition ? ` · ${book.edition}` : ''}
-                          {book.series ? ` · Série: ${book.series}` : ''}
-                        </dd>
+                        {isDay1List && (
+                          <>
+                            <dt className="font-bold text-slate-800">Publicação:</dt>
+                            <dd className="pl-6 sm:pl-9 text-[#464646]">
+                              {book.publication}
+                              {book.edition ? ` · ${book.edition}` : ''}
+                              {book.series ? ` · Série: ${book.series}` : ''}
+                            </dd>
+                            <dt className="font-bold text-slate-800">Área:</dt>
+                            <dd className="pl-6 sm:pl-9 text-[#464646]">{bookArea(book)}</dd>
+                          </>
+                        )}
 
-                        {summaryText && (
+                        {isDay1List && summaryText && (
                         <div>
                           <dt className="font-bold text-slate-800">Resumo:</dt>
                           <dd className="pl-6 sm:pl-9 text-[#464646] leading-relaxed">

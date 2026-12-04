@@ -69,6 +69,75 @@ const MiniBookCard: React.FC<{ item: BookDossierCarouselItem; onClick?: () => vo
   );
 };
 
+// Editora do livro: o campo próprio ou, sem ele, o trecho "Local: Editora, ano" da publicação.
+function publisherOf(b: BookItem): string {
+  const raw = b.publisher || (b.publication.split(':')[1] ?? '').split(',')[0];
+  return raw
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/\b(editora|ed\.|ltda|s\.?a\.?)\b/g, '')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const firstAuthorKey = (b: BookItem) => formatPersonDisplay(b.authors.split(';')[0] ?? '').toLowerCase();
+
+// Com capa primeiro, depois os mais novos.
+const byCoverThenNewest = (a: BookItem, b: BookItem) =>
+  Number(!a.coverUrl) - Number(!b.coverUrl) || (Number(b.year) || 0) - (Number(a.year) || 0);
+
+// Seções do Dia 1 feitas só com o próprio acervo: existem para todo livro, sem depender de sites de fora.
+const CatalogShelfSection: React.FC<{
+  parte: string;
+  title: string;
+  hint?: string;
+  books: BookItem[];
+  isOpen: boolean;
+  onToggle: () => void;
+  from: string;
+  onSelectBook?: (bookId: string, from?: string) => void;
+}> = ({ parte, title, hint, books, isOpen, onToggle, from, onSelectBook }) => (
+  <section data-parte={parte} className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl overflow-hidden">
+    <button
+      type="button"
+      aria-expanded={isOpen}
+      onClick={onToggle}
+      className="w-full min-h-[52px] px-5 py-3.5 bg-slate-50/70 hover:bg-slate-100/70 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+    >
+      <span className="text-sm sm:text-base font-semibold text-slate-900">{title}</span>
+      {isOpen ? (
+        <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+      ) : (
+        <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+      )}
+    </button>
+    {isOpen && (
+      <div className="p-5 sm:p-6 border-t border-slate-100 space-y-3 text-sm text-slate-700">
+        {hint && <p className="text-xs text-slate-500">{hint}</p>}
+        <div className="flex gap-3 overflow-x-auto pb-2 snap-x" tabIndex={0} aria-label={title}>
+          {books.map((related) => (
+            <MiniBookCard
+              key={related.id}
+              item={{
+                title: related.title,
+                authors: related.authors,
+                year: related.year ? String(related.year) : undefined,
+                coverUrl: related.coverUrl,
+              }}
+              onClick={() => {
+                onSelectBook?.(related.id, from);
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }}
+            />
+          ))}
+        </div>
+      </div>
+    )}
+  </section>
+);
+
 export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
   book,
   catalogBooks = [],
@@ -82,7 +151,10 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
   // No celular as seções começam fechadas (abrem ao tocar); no computador, abertas.
   const [openPanels, setOpenPanels] = useState<Record<string, boolean>>(() => {
     const open = !window.matchMedia('(max-width: 639px)').matches;
-    return { sample: open, author: open, story: open, context: open, genre: open };
+    return {
+      sample: open, author: open, story: open, context: open, genre: open,
+      publisher: open, sameYear: open, similarAuthors: open,
+    };
   });
   const togglePanel = (key: string, label: string) => {
     const next = !openPanels[key];
@@ -143,7 +215,42 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
   // Só livros do próprio acervo, nunca de sites de fora.
   const relatedCatalogBooks = catalogBooks
     .filter((b) => b.id !== book.id && bookArea(b) === bookArea(book))
+    .sort(byCoverThenNewest)
     .slice(0, 9);
+
+  // Prateleiras do Dia 1 (alta densidade), montadas com o próprio acervo.
+  const shelves = useMemo(() => {
+    if (isDay2) return { samePublisher: [], sameYear: [], similarAuthors: [] };
+    const others = catalogBooks.filter((b) => b.id !== book.id);
+    const pub = publisherOf(book);
+    const samePublisher = pub
+      ? others.filter((b) => publisherOf(b) === pub).sort(byCoverThenNewest).slice(0, 9)
+      : [];
+    const year = Number(book.year);
+    const sameYear = Number.isFinite(year)
+      ? others.filter((b) => Number(b.year) === year).sort(byCoverThenNewest).slice(0, 9)
+      : [];
+    // Outros autores da mesma área e da mesma época (5 anos para cada lado): um livro de cada.
+    const me = firstAuthorKey(book);
+    const seen = new Set<string>([me]);
+    const similarAuthors = others
+      .filter(
+        (b) =>
+          bookArea(b) === bookArea(book) &&
+          Number.isFinite(year) &&
+          Math.abs((Number(b.year) || 0) - year) <= 5
+      )
+      .sort(byCoverThenNewest)
+      .filter((b) => {
+        const k = firstAuthorKey(b);
+        if (!k || seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      })
+      .slice(0, 9);
+    return { samePublisher, sameYear, similarAuthors };
+  }, [book, catalogBooks, isDay2]);
+  const publisherName = book.publisher || (book.publication.split(':')[1] ?? '').split(',')[0].trim();
   const hasGenrePanel = !isDay2 && Boolean(
     (dossier && genreInfo.description) || relatedCatalogBooks.length > 0
   );
@@ -500,7 +607,7 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
             className="w-full min-h-[52px] px-5 py-3.5 bg-slate-50/70 hover:bg-slate-100/70 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
           >
             <span className="text-sm sm:text-base font-semibold text-slate-900">
-              Sobre o gênero: {genreInfo.name}
+              Sobre o gênero: {bookArea(book)}
             </span>
             {openPanels.genre ? (
               <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
@@ -549,6 +656,43 @@ export const BookDossierPanels: React.FC<BookDossierPanelsProps> = ({
             </div>
           )}
         </section>
+      )}
+
+      {shelves.similarAuthors.length > 0 && (
+        <CatalogShelfSection
+          parte="Autores parecidos"
+          title="Outros autores que você pode gostar"
+          hint={`Da mesma área (${bookArea(book)}) e da mesma época.`}
+          books={shelves.similarAuthors}
+          isOpen={Boolean(openPanels.similarAuthors)}
+          onToggle={() => togglePanel('similarAuthors', 'Autores parecidos')}
+          from="autores parecidos"
+          onSelectBook={onSelectBook}
+        />
+      )}
+
+      {shelves.samePublisher.length > 0 && (
+        <CatalogShelfSection
+          parte="Da mesma editora"
+          title={`Da mesma editora${publisherName ? `: ${publisherName}` : ''}`}
+          books={shelves.samePublisher}
+          isOpen={Boolean(openPanels.publisher)}
+          onToggle={() => togglePanel('publisher', 'Da mesma editora')}
+          from="mesma editora"
+          onSelectBook={onSelectBook}
+        />
+      )}
+
+      {shelves.sameYear.length > 0 && (
+        <CatalogShelfSection
+          parte="Do mesmo ano"
+          title={`Publicados em ${book.year}`}
+          books={shelves.sameYear}
+          isOpen={Boolean(openPanels.sameYear)}
+          onToggle={() => togglePanel('sameYear', 'Publicados no mesmo ano')}
+          from="mesmo ano"
+          onSelectBook={onSelectBook}
+        />
       )}
     </div>
   );

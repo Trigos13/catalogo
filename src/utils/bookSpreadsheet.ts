@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { BookItem } from '../data/books';
 import { isTitleCompatible } from './dossierParser';
+import { looksLikeJunkSummary } from './catalog';
 
 export { isTitleCompatible };
 import { sanitizeIsbn } from './isbnLookup';
@@ -361,7 +362,8 @@ export function enrichBookWithLookup(book: BookItem, lookupBook: BookItem): Book
     !book.summary.startsWith('Resumo não disponível');
   const hasLookupSummary =
     Boolean(lookupBook.summary) &&
-    !lookupBook.summary.startsWith('Resumo não disponível');
+    !lookupBook.summary.startsWith('Resumo não disponível') &&
+    !looksLikeJunkSummary(lookupBook.summary);
 
   const nextSummary = hasCustomSummary
     ? book.summary

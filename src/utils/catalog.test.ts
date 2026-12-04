@@ -6,9 +6,19 @@ import {
   countActiveFilters,
   DEFAULT_CATALOG_FILTERS,
   filterAndSortBooks,
+  looksLikeJunkSummary,
   toggleFacetValue,
   truncateSummary,
 } from './catalog';
+
+test('looksLikeJunkSummary recusa trechos soltos e aceita resumos de verdade', () => {
+  assert.equal(looksLikeJunkSummary('Short stories.'), true);
+  assert.equal(looksLikeJunkSummary('... Barbosa . - - N . 319.714-57 . Rio de Janeiro : Record , 2010 .'), true);
+  assert.equal(
+    looksLikeJunkSummary('O brasileiro Douglas Brooks se apaixonou pelo hóquei no gelo aos quatro anos de idade.'),
+    false
+  );
+});
 
 test('filterAndSortBooks sorts by newest, oldest, and title', () => {
   const newest = filterAndSortBooks(CATALOG_BOOKS, {

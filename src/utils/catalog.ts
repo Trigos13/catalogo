@@ -82,9 +82,19 @@ export function bookArea(book: BookItem): string {
 }
 
 // Resumo que pode aparecer no site: some o aviso da importação e o texto em inglês.
+/** Trecho sem sentido (ex.: "... Barbosa . - - N . 319.714-57 ..."): curto demais, pouca letra ou cheio de pedaços soltos. */
+export function looksLikeJunkSummary(s: string): boolean {
+  const text = s.trim();
+  if (text.length < 25) return true;
+  const letters = (text.match(/\p{L}/gu) ?? []).length;
+  if (letters / text.length < 0.6) return true;
+  return (text.match(/\s[.\-–]\s/g) ?? []).length >= 3;
+}
+
 export function bookSummary(book: BookItem): string {
   const s = (book.summary ?? '').trim();
   if (!s || book.summarySource === 'Planilha Importada' || s.startsWith('Resumo não disponível')) return '';
+  if (looksLikeJunkSummary(s)) return '';
   const en = (s.match(/\b(the|and|of|is|was|with|his|her|this|an|includes|collection|novel)\b/gi) ?? []).length;
   const pt = (s.match(/\b(de|que|o|e|um|uma|não|com|para|em|sua|seu|do|da|os|as)\b/gi) ?? []).length;
   return en > pt ? '' : s;
