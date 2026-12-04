@@ -26,7 +26,8 @@ Os logs vão para a planilha Google pelo Apps Script.
 5. Em **Actions**, rode de novo o "Publicar site" (ou faça um novo envio). Em cerca de 1 minuto, o site fica em:
    - Dia 1: `https://SEU-USUARIO.github.io/catalogo/?dia=1`
    - Dia 2: `https://SEU-USUARIO.github.io/catalogo/?dia=2`
-   - Com o nome do participante: acrescente `&p=nome` (ex.: `?dia=1&p=ana`).
+   - O participante não é identificado: cada aparelho sorteia um código aleatório. O link não leva nome
+     (`&p=` é ignorado, a não ser nos testes: `&p=teste-...`, que a planilha marca como teste).
    - De onde veio: no QR code use `&origem=qr`, na etiqueta NFC `&origem=nfc`
      (ex.: `?dia=1&origem=qr`). Sem isso, a planilha mostra `link`.
 
