@@ -1,21 +1,36 @@
 import React, { useState } from 'react';
 import { X, Copy, Check } from 'lucide-react';
+import { HIDDEN_SHEET_COLUMNS, SHEET_COLUMNS, VISIT_COLUMNS } from '../utils/sheetColumns';
 
 interface AppsScriptModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-const APPS_SCRIPT_CODE = `// Cole no Google Apps Script vinculado à sua planilha do Google Sheets
+export const APPS_SCRIPT_CODE = `// Cole no Google Apps Script vinculado à sua planilha do Google Sheets
 // Publicar como Aplicativo da Web (Acesso: Qualquer pessoa)
 
-const HEADERS = [
-  'data', 'hora', 'visitante', 'dia', 'condicao', 'pagina', 'origem',
-  'passo', 'acao', 'onde', 'duracao_s', 'posicao_pct', 'itens_abertos',
-  'destino', 'veio_de', 'tela', 'aparelho', 'teste',
-  'total_visivel_s', 'total_fora_aba_s', 'total_parado_s',
-  'rolagem_max_pct', 'total_cliques', 'aberto_de', 'livros_vistos', 'tempo_por_parte', 'id'
-];
+// A ordem das colunas não muda (as linhas já gravadas continuam no lugar certo).
+const HEADERS = ${JSON.stringify(SHEET_COLUMNS.map((c) => c.key))};
+
+// Nome que aparece no topo de cada coluna e o que ela quer dizer (também na aba "Legenda").
+// O painel do pesquisador usa estes mesmos nomes.
+const COLUNAS = {
+${SHEET_COLUMNS.map((c) => `  ${c.key}: ${JSON.stringify([c.label, c.description])},`).join(String.fromCharCode(10))}
+};
+const ESCONDIDAS = ${JSON.stringify(HIDDEN_SHEET_COLUMNS)};
+
+// Primeira linha com os nomes claros, a explicação em cada título, a linha fixa e as colunas técnicas escondidas.
+function prepararAba(sheet) {
+  const titulos = HEADERS.map((k) => COLUNAS[k][0]);
+  const atual = sheet.getLastRow() > 0 ? sheet.getRange(1, 1, 1, HEADERS.length).getValues()[0] : [];
+  if (atual.join('|') === titulos.join('|')) return;
+  if (sheet.getLastRow() === 0) sheet.appendRow(titulos);
+  const cabecalho = sheet.getRange(1, 1, 1, HEADERS.length);
+  cabecalho.setValues([titulos]).setNotes([HEADERS.map((k) => COLUNAS[k][1])]).setFontWeight('bold').setWrap(true);
+  sheet.setFrozenRows(1);
+  ESCONDIDAS.forEach((k) => sheet.hideColumns(HEADERS.indexOf(k) + 1));
+}
 
 // Recebe um registro ou uma lista. Registro com o mesmo id atualiza a linha (não duplica).
 function doPost(e) {
@@ -27,7 +42,7 @@ function doPost(e) {
     (Array.isArray(data) ? data : [data]).forEach((payload) => {
       const sheetName = payload.dia === 'Dia 2' ? 'Dia 2' : 'Dia 1';
       const sheet = ss.getSheetByName(sheetName) || ss.insertSheet(sheetName);
-      if (sheet.getLastRow() === 0) sheet.appendRow(HEADERS);
+      prepararAba(sheet);
       const row = HEADERS.map((key) => payload[key] ?? '');
       const found = payload.id
         ? sheet.getRange(1, HEADERS.length, sheet.getLastRow(), 1)
@@ -50,22 +65,48 @@ function onOpen() {
   atualizarResumo();
 }
 
+// Aba "Legenda": o que quer dizer cada coluna das abas Dia 1 e Dia 2.
+function criarLegenda(ss) {
+  const legenda = ss.getSheetByName('Legenda') || ss.insertSheet('Legenda');
+  legenda.clearContents();
+  const linhas = HEADERS.filter((k) => ESCONDIDAS.indexOf(k) < 0).map((k) => COLUNAS[k]);
+  const visitas = [
+    ['', ''],
+    ['Aba Visitas', 'Uma linha por participante em cada dia, somando as linhas das abas Dia 1 e Dia 2.'],
+    ['Entrada / Saída', 'Hora da primeira e da última ação da visita.'],
+    ['Até abrir o 1º livro (s)', 'Tempo ativo até a pessoa abrir o primeiro livro (vazio se não abriu nenhum).'],
+    ['Livros diferentes', 'Livros distintos abertos (abrir o mesmo duas vezes conta uma).'],
+    ['Pesquisas sem resultado', 'Pesquisas que não acharam nenhum livro.'],
+  ];
+  legenda.getRange(1, 1, linhas.length + visitas.length + 1, 2).setValues([['Coluna', 'O que quer dizer'], ...linhas, ...visitas]);
+  legenda.getRange(1, 1, 1, 2).setFontWeight('bold');
+  legenda.setColumnWidth(1, 200).setColumnWidth(2, 600);
+  legenda.setFrozenRows(1);
+}
+
 function atualizarResumo() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  criarLegenda(ss);
   const livros = {};
   const pesquisas = {};
+  const semResultado = {};
+  const todas = [];
+  const col = (k) => HEADERS.indexOf(k);
   ['Dia 1', 'Dia 2'].forEach((nome) => {
     const sheet = ss.getSheetByName(nome);
-    if (!sheet || sheet.getLastRow() < 2) return;
-    const [head, ...rows] = sheet.getDataRange().getValues();
-    const [acao, pagina, onde, teste] = ['acao', 'pagina', 'onde', 'teste'].map((k) => head.indexOf(k));
+    if (!sheet) return;
+    prepararAba(sheet);
+    if (sheet.getLastRow() < 2) return;
+    const [, ...rows] = sheet.getDataRange().getValues();
     rows.forEach((r) => {
-      if (r[teste] === 'sim') return;
-      if (r[acao] === 'Abriu livro') livros[r[pagina]] = (livros[r[pagina]] || 0) + 1;
-      if (r[acao] === 'Pesquisou') {
-        const m = String(r[onde]).match(/^"(.*)"/);
-        const termo = (m ? m[1] : String(r[onde])).trim().toLowerCase();
+      todas.push(r);
+      if (r[col('teste')] === 'sim') return;
+      if (r[col('acao')] === 'Abriu livro') livros[r[col('pagina')]] = (livros[r[col('pagina')]] || 0) + 1;
+      if (r[col('acao')] === 'Pesquisou') {
+        const m = String(r[col('onde')]).match(/^"(.*)"/);
+        const termo = (m ? m[1] : String(r[col('onde')])).trim().toLowerCase();
         if (termo) pesquisas[termo] = (pesquisas[termo] || 0) + 1;
+        if (termo && /· 0 resultado/.test(String(r[col('onde')]))) semResultado[termo] = (semResultado[termo] || 0) + 1;
       }
     });
   });
@@ -77,7 +118,52 @@ function atualizarResumo() {
   };
   tabela(1, 'Livro mais aberto', livros);
   tabela(4, 'Pesquisa', pesquisas);
-  resumo.getRange(1, 7, 2, 1).setValues([['Atualizado em'], [new Date()]]);
+  tabela(7, 'Pesquisa sem resultado', semResultado);
+  resumo.getRange(1, 10, 2, 1).setValues([['Atualizado em'], [new Date()]]);
+  criarVisitas(ss, todas);
+}
+
+// Aba "Visitas": uma linha por participante em cada dia, juntando as linhas das abas Dia 1 e Dia 2.
+const VISITAS = ${JSON.stringify(VISIT_COLUMNS)};
+function criarVisitas(ss, todas) {
+  const col = (k) => HEADERS.indexOf(k);
+  const grupos = {};
+  todas.forEach((r) => {
+    const chave = r[col('visitante')] + '|' + r[col('dia')];
+    (grupos[chave] = grupos[chave] || []).push(r);
+  });
+  const linhas = Object.values(grupos).map((rs) => {
+    rs.sort((a, b) => (Number(a[col('passo')]) || 0) - (Number(b[col('passo')]) || 0));
+    // A linha "Saiu do site" já é a soma da visita: fica fora das somas.
+    const acoes = rs.filter((r) => r[col('acao')] !== 'Saiu do site');
+    const soma = (k) => acoes.reduce((s, r) => s + (Number(r[col(k)]) || 0), 0);
+    const primeiro = acoes.findIndex((r) => r[col('acao')] === 'Abriu livro');
+    const ateLivro = primeiro < 0 ? '' : acoes.slice(0, primeiro).reduce((s, r) => s + (Number(r[col('duracao_s')]) || 0), 0);
+    const abertos = acoes.filter((r) => r[col('acao')] === 'Abriu livro');
+    const pesquisas = acoes.filter((r) => r[col('acao')] === 'Pesquisou');
+    const partes = {};
+    acoes.forEach((r) => String(r[col('tempo_por_parte')]).split(' · ').forEach((p) => {
+      const m = p.match(/^(.*) (\\d+)s$/);
+      if (m) partes[m[1]] = (partes[m[1]] || 0) + Number(m[2]);
+    }));
+    const primeira = rs[0];
+    const ultima = rs[rs.length - 1];
+    return [
+      primeira[col('visitante')], primeira[col('dia')], primeira[col('data')], primeira[col('origem')], primeira[col('aparelho')],
+      primeira[col('hora')], ultima[col('hora')],
+      soma('duracao_s'), soma('total_parado_s'), soma('total_fora_aba_s'), ateLivro,
+      abertos.length, new Set(abertos.map((r) => r[col('pagina')])).size,
+      pesquisas.length, pesquisas.filter((r) => /· 0 resultado/.test(String(r[col('onde')]))).length,
+      acoes.filter((r) => r[col('acao')] === 'Filtrou por').length,
+      Object.entries(partes).map(([n, s]) => n + ' ' + s).join(' · '),
+      primeira[col('teste')],
+    ];
+  });
+  const visitas = ss.getSheetByName('Visitas') || ss.insertSheet('Visitas');
+  visitas.clearContents();
+  visitas.getRange(1, 1, linhas.length + 1, VISITAS.length).setValues([VISITAS, ...linhas]);
+  visitas.getRange(1, 1, 1, VISITAS.length).setFontWeight('bold').setWrap(true);
+  visitas.setFrozenRows(1);
 }`;
 
 export const AppsScriptModal: React.FC<AppsScriptModalProps> = ({ isOpen, onClose }) => {

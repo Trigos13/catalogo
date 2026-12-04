@@ -89,6 +89,11 @@ export function summarizeDayLogs(logs: ActivityLog[]): DaySummary {
   >();
 
   for (const log of logs) {
+    // "Saiu do site" já é a soma da visita (como na planilha): conta a pessoa, mas não soma o tempo de novo.
+    if (log.action === 'Saiu do site') {
+      if (log.visitorId.trim()) visitors.add(log.visitorId.trim());
+      continue;
+    }
     const secs = Math.max(0, log.activeSeconds);
     totalSeconds += secs;
     awaySeconds += Math.max(0, log.awaySeconds);

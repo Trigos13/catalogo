@@ -26,8 +26,7 @@ import {
 import {
   buildExcelWorkbook,
   logsToTabularText,
-  parseCsvOrTsvText,
-  parseGoogleSheetCsvUrl,
+  fetchSheetLogs,
 } from './utils/spreadsheet';
 import { LiveTrackerBar } from './components/LiveTrackerBar';
 import { KpiComparisonStrip } from './components/KpiComparisonStrip';
@@ -52,7 +51,9 @@ const STORAGE_KEY = 'monitor_pesquisa_logs_v1';
 const BOOKS_DAY1_STORAGE_KEY = 'monitor_pesquisa_books_day1_v1';
 const BOOKS_DAY2_STORAGE_KEY = 'monitor_pesquisa_books_day2_v1';
 const LEGACY_BOOKS_STORAGE_KEY = 'monitor_pesquisa_books_v1';
-const IDLE_THRESHOLD_MS = 10000;
+// Sem mexer o mouse, teclado ou tela por 1 minuto conta como "parado". Com 10 s, quem lia sem mexer
+// o mouse (no computador) parava de contar tempo.
+const IDLE_THRESHOLD_MS = 60000;
 
 // Duas telas: o endereço normal é do participante; ".../#painel" é do pesquisador.
 const isPanelHash = () => !STATIC_SITE && window.location.hash === '#painel';
@@ -654,16 +655,8 @@ export default function App() {
   // Google Sheets periodic sync if configured
   const syncFromGoogleSheet = useCallback(
     async (url: string, silent = false) => {
-      const csvUrl = parseGoogleSheetCsvUrl(url);
-      if (!csvUrl) return;
       try {
-        const res = await fetch(csvUrl);
-        if (!res.ok) throw new Error('Fetch failed');
-        const text = await res.text();
-        if (text.trim().startsWith('<!doctype html') || text.trim().startsWith('<html')) {
-          return;
-        }
-        const parsed = parseCsvOrTsvText(text, day1Date, day2Date);
+        const { logs: parsed } = await fetchSheetLogs(url, day1Date, day2Date);
         if (parsed.length > 0) {
           // Mantém o log ao vivo: sem ele o relógio para de gravar até trocar de página.
           setLogs((prev) => {

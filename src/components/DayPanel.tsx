@@ -1,7 +1,26 @@
-import React from 'react';
-import { Trash2, Play } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Trash2, Play, ChevronDown } from 'lucide-react';
 import type { ActivityLog, DayId, DaySummary } from '../types/monitoring';
 import { formatDuration } from '../utils/monitoring';
+import { logToSheetRow } from '../utils/logSender';
+import { VISIBLE_SHEET_COLUMNS, VISIT_COLUMNS, buildVisits } from '../utils/sheetColumns';
+
+// Todas as colunas da planilha para uma ação, com os mesmos nomes e valores que ela grava.
+const LogDetails: React.FC<{ log: ActivityLog }> = ({ log }) => {
+  const row = logToSheetRow(log);
+  return (
+    <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-1.5 text-xs">
+      {VISIBLE_SHEET_COLUMNS.map((c) => (
+        <div key={c.key} className="flex gap-2 min-w-0" title={c.description}>
+          <dt className="text-slate-500 shrink-0">{c.label}:</dt>
+          <dd className="text-slate-900 font-medium break-words min-w-0">
+            {row[c.key] === '' || row[c.key] === undefined ? '—' : String(row[c.key])}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+};
 
 interface DayPanelProps {
   day: DayId;
@@ -38,6 +57,10 @@ export const DayPanel: React.FC<DayPanelProps> = ({
   onStartTrackingDay,
 }) => {
   const maxPageSeconds = summary.pageBreakdown[0]?.totalSeconds || 1;
+  const [view, setView] = useState<'acoes' | 'visitas'>('acoes');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const visits = useMemo(() => (view === 'visitas' ? buildVisits(logs) : []), [view, logs]);
+  const toggle = (id: string) => setOpenId((cur) => (cur === id ? null : id));
 
   return (
     <section
@@ -152,13 +175,63 @@ export const DayPanel: React.FC<DayPanelProps> = ({
         </div>
       ) : (
         <>
+          <div className="px-5 pt-3 pb-2 flex items-center gap-1" role="tablist" aria-label="Como ver os registros">
+            {([['acoes', `Ações (${logs.length})`], ['visitas', 'Visitas por participante']] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={view === id}
+                onClick={() => setView(id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                  view === id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+            {view === 'acoes' && (
+              <span className="ml-auto text-[11px] text-slate-500 hidden sm:inline">Clique numa linha para ver todas as colunas da planilha</span>
+            )}
+          </div>
+          {view === 'visitas' ? (
+            <div className="w-full min-w-0 overflow-x-auto flex-1">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 font-bold text-slate-800">
+                    {VISIT_COLUMNS.map((c) => (
+                      <th key={c} scope="col" className="py-2.5 px-2 first:pl-5 align-bottom leading-tight min-w-[64px]">{c}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {visits.map((v) => (
+                    <tr key={`${v.Participante}|${v.Dia}`} className={v['É teste?'] === 'sim' ? 'text-slate-400' : 'text-slate-800'}>
+                      {VISIT_COLUMNS.map((c) => (
+                        <td key={c} className={`py-2.5 px-2 first:pl-5 tabular-nums ${c === 'Tempo em cada parte (s)' ? 'min-w-[200px]' : 'whitespace-nowrap'} ${c === 'Participante' ? 'font-mono' : ''}`}>
+                          {v[c] === '' ? '—' : String(v[c])}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+          <>
           {/* Mobile compact list (< 640px) */}
           <ul className="sm:hidden divide-y divide-slate-100 text-xs">
             {logs.map((log) => {
               const st = STATUS_TEXT[log.status];
               return (
-                <li key={log.id} className="px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1 space-y-1">
+                <li key={log.id} className="px-4 py-3.5 min-h-[60px]">
+                  <div className="flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => toggle(log.id)}
+                    aria-expanded={openId === log.id}
+                    className="min-w-0 flex-1 space-y-1 text-left cursor-pointer"
+                  >
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span className="font-mono text-slate-500 tabular-nums">
                         {log.startedAt}
@@ -174,7 +247,7 @@ export const DayPanel: React.FC<DayPanelProps> = ({
                       <span className="text-slate-800 font-medium">{log.action}</span>
                       {log.section && log.section !== '-' ? ` · ${log.section}` : ''}
                     </p>
-                  </div>
+                  </button>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <div className="text-right">
                       <span className="block font-mono font-medium text-slate-900 tabular-nums">
@@ -193,6 +266,12 @@ export const DayPanel: React.FC<DayPanelProps> = ({
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
+                  </div>
+                  {openId === log.id && (
+                    <div className="mt-3 p-3 bg-slate-50 rounded-lg">
+                      <LogDetails log={log} />
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -229,13 +308,24 @@ export const DayPanel: React.FC<DayPanelProps> = ({
               <tbody className="divide-y divide-slate-100 text-xs">
                 {logs.map((log) => {
                   const st = STATUS_TEXT[log.status];
+                  const isOpen = openId === log.id;
                   return (
+                    <React.Fragment key={log.id}>
                     <tr
-                      key={log.id}
-                      className="hover:bg-slate-50/80 transition-colors"
+                      onClick={() => toggle(log.id)}
+                      className={`cursor-pointer transition-colors ${isOpen ? 'bg-slate-50' : 'hover:bg-slate-50/80'}`}
                     >
                       <td className="py-2.5 pl-5 pr-3 font-mono text-slate-500 tabular-nums whitespace-nowrap">
-                        {log.startedAt}
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); toggle(log.id); }}
+                          aria-expanded={isOpen}
+                          aria-label={`Ver todas as colunas da ação das ${log.startedAt}`}
+                          className="inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+                          {log.startedAt}
+                        </button>
                       </td>
                       <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
                         {log.visitorId}
@@ -258,7 +348,7 @@ export const DayPanel: React.FC<DayPanelProps> = ({
                       <td className="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">
                         <button
                           type="button"
-                          onClick={() => onDeleteLog(log.id)}
+                          onClick={(e) => { e.stopPropagation(); onDeleteLog(log.id); }}
                           aria-label={`Remover registro de ${log.visitorId} em ${log.page} às ${log.startedAt}`}
                           className="p-1 text-slate-400 hover:text-red-700 rounded transition-colors cursor-pointer"
                         >
@@ -266,11 +356,21 @@ export const DayPanel: React.FC<DayPanelProps> = ({
                         </button>
                       </td>
                     </tr>
+                    {isOpen && (
+                      <tr className="bg-slate-50">
+                        <td colSpan={7} className="px-5 pb-4 pt-1">
+                          <LogDetails log={log} />
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
                   );
                 })}
               </tbody>
             </table>
           </div>
+          </>
+          )}
         </>
       )}
     </section>

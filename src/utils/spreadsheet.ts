@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { ActivityLog, ActivityStatus, DayId } from '../types/monitoring';
 import { formatDuration, normalizePageName, summarizeDayLogs } from './monitoring';
+import { headerAliases, normalizeHeader, parsePartTimes } from './sheetColumns';
 
 export const SPREADSHEET_HEADERS = [
   'dia',
@@ -58,6 +59,15 @@ export function parseGoogleSheetCsvUrl(rawUrl: string): string | null {
 
   const gidParam = gid ? `&gid=${encodeURIComponent(gid)}` : '';
   return `https://docs.google.com/spreadsheets/d/${spreadsheetId}/export?format=csv${gidParam}`;
+}
+
+// As abas "Dia 1" e "Dia 2" da mesma planilha, a partir de qualquer link dela (o link de uma aba só traz aquela aba).
+export function googleSheetDayTabUrls(rawUrl: string): string[] {
+  const match = rawUrl.trim().match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  if (!match || /\/d\/e\//.test(rawUrl)) return [];
+  return ['Dia 1', 'Dia 2'].map(
+    (tab) => `https://docs.google.com/spreadsheets/d/${match[1]}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(tab)}`
+  );
 }
 
 export function parseDurationInput(value: unknown): number {
@@ -143,24 +153,25 @@ export function normalizeDayColumn(
   return { day: 'day2', date: dateStr || day2Date };
 }
 
+// Aceita o nome técnico (duracao_s) e o nome claro da planilha (Tempo ativo (s)) de cada coluna.
 function getField(row: Record<string, unknown>, candidates: string[]): unknown {
-  const entries = Object.entries(row);
-  for (const candidate of candidates) {
-    const target = candidate.toLowerCase();
-    for (const [key, value] of entries) {
-      const normalizedKey = key
-        .trim()
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[\s-]+/g, '_');
-      if (normalizedKey === target) {
-        return value;
-      }
-    }
+  const targets = candidates.flatMap(headerAliases);
+  const entries = Object.entries(row).map(([key, value]) => [normalizeHeader(key), value] as const);
+  for (const target of targets) {
+    const hit = entries.find(([key]) => key === target);
+    if (hit) return hit[1];
   }
   return undefined;
 }
+
+const optionalText = (v: unknown) => {
+  const s = String(v ?? '').trim();
+  return s ? s : undefined;
+};
+const optionalNumber = (v: unknown) => {
+  const s = String(v ?? '').trim();
+  return s !== '' && Number.isFinite(Number(s)) ? Number(s) : undefined;
+};
 
 function normalizeStatus(raw: unknown, action: string): ActivityStatus {
   const str = String(raw ?? '').trim().toLowerCase();
@@ -170,6 +181,10 @@ function normalizeStatus(raw: unknown, action: string): ActivityStatus {
   if (action.toLowerCase().includes('parado')) return 'idle';
   if (action.toLowerCase().includes('saiu da aba')) return 'away';
   return 'completed';
+}
+
+function pickDefined<T extends Record<string, unknown>>(obj: T): Partial<T> {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
 export function parseSpreadsheetRows(
@@ -206,7 +221,7 @@ export function parseSpreadsheetRows(
     ]);
     const rawAway = getField(row, ['total_fora_aba_s', 'fora_aba_s']);
     const rawIdle = getField(row, ['total_parado_s', 'parado_s']);
-    const rawScroll = getField(row, ['rolagem_max_pct', 'posicao_pct', 'scroll_pct']);
+    const rawScroll = getField(row, ['rolagem_max_pct', 'scroll_pct']);
     const rawClicks = getField(row, ['total_cliques', 'cliques', 'clicks']);
     const rawOrigin = getField(row, ['origem', 'origin', 'src']);
     const rawDevice = getField(row, ['aparelho', 'device']);
@@ -215,6 +230,7 @@ export function parseSpreadsheetRows(
     const rawDate = getField(row, ['data', 'date']);
     const rawStatus = getField(row, ['status', 'estado']);
     const rawStep = Number(getField(row, ['passo', 'step']));
+    const rawId = optionalText(getField(row, ['id']));
 
     const pageStr = String(rawPage ?? '').trim();
     const actionStr = String(rawAction ?? 'Ficou em').trim() || 'Ficou em';
@@ -235,7 +251,8 @@ export function parseSpreadsheetRows(
     const clicks = Math.max(0, Math.round(Number(rawClicks) || 0));
 
     parsed.push({
-      id: `imp-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
+      // O id da planilha (coluna escondida) mantém a mesma ação com a mesma chave a cada sincronização.
+      id: rawId ?? `imp-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
       day: dayInfo.day,
       date: dayInfo.date,
       startedAt: String(rawStart ?? '00:00:00').trim() || '00:00:00',
@@ -256,6 +273,15 @@ export function parseSpreadsheetRows(
       status: normalizeStatus(rawStatus, actionStr),
       source: 'spreadsheet',
       ...(rawStep > 0 ? { step: rawStep } : {}),
+      ...pickDefined({
+        cameFrom: optionalText(getField(row, ['veio_de'])),
+        nextAction: optionalText(getField(row, ['destino'])),
+        itemsOpened: optionalNumber(getField(row, ['itens_abertos'])),
+        openedFrom: optionalText(getField(row, ['aberto_de'])),
+        booksSeen: optionalNumber(getField(row, ['livros_vistos'])),
+        partTimes: parsePartTimes(getField(row, ['tempo_por_parte'])),
+        screenSize: optionalText(getField(row, ['tela'])),
+      }),
     });
   });
 
@@ -277,9 +303,11 @@ export function parseCsvOrTsvText(
       ? ';'
       : ',';
 
+  // raw: o texto fica como veio (sem isso, "05/12/2026" virava um número de data do Excel).
   const workbook = XLSX.read(trimmed, {
     type: 'string',
     FS: delimiter,
+    raw: true,
   });
   const firstSheet = workbook.SheetNames[0];
   if (!firstSheet) return [];
@@ -291,6 +319,33 @@ export function parseCsvOrTsvText(
   return parseSpreadsheetRows(rows, day1Date, day2Date, firstSheet);
 }
 
+const looksLikeHtml = (text: string) => /^\s*<(!doctype html|html)/i.test(text);
+
+// Lê as duas abas de ações (Dia 1 e Dia 2) da planilha; se não der, lê só a aba do link.
+// `privateSheet` = a planilha respondeu com a página de login (não está aberta para quem tem o link).
+export async function fetchSheetLogs(
+  url: string,
+  day1Date: string,
+  day2Date: string
+): Promise<{ logs: ActivityLog[]; tabs: number; privateSheet: boolean; rawText: string }> {
+  const read = async (u: string) => {
+    const res = await fetch(u, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.text();
+  };
+  const tabUrls = googleSheetDayTabUrls(url);
+  const tabTexts = await Promise.all(tabUrls.map((u) => read(u).catch(() => '')));
+  const okTabs = tabTexts.filter((t) => t.trim() && !looksLikeHtml(t));
+  const tabLogs = okTabs.flatMap((t) => parseCsvOrTsvText(t, day1Date, day2Date));
+  if (tabLogs.length > 0) return { logs: tabLogs, tabs: okTabs.length, privateSheet: false, rawText: okTabs[0] };
+
+  const csvUrl = parseGoogleSheetCsvUrl(url);
+  if (!csvUrl) return { logs: [], tabs: 0, privateSheet: false, rawText: '' };
+  const text = await read(csvUrl);
+  if (looksLikeHtml(text)) return { logs: [], tabs: 0, privateSheet: true, rawText: '' };
+  return { logs: parseCsvOrTsvText(text, day1Date, day2Date), tabs: 1, privateSheet: false, rawText: text };
+}
+
 export function parseExcelArrayBuffer(
   buffer: ArrayBuffer,
   day1Date: string,
@@ -300,7 +355,8 @@ export function parseExcelArrayBuffer(
   const allLogs: ActivityLog[] = [];
 
   for (const sheetName of workbook.SheetNames) {
-    if (sheetName.toLowerCase().includes('resumo')) continue;
+    // Só as abas de ações (Dia 1, Dia 2): Resumo, Legenda e Visitas são contas feitas a partir delas.
+    if (/resumo|legenda|visitas/i.test(sheetName)) continue;
     const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
       workbook.Sheets[sheetName],
       { defval: '' }

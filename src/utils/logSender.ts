@@ -26,7 +26,7 @@ export function logToSheetRow(log: ActivityLog): Record<string, string | number>
     destino: log.nextAction ?? '',
     itens_abertos: log.itemsOpened ?? '',
     posicao_pct: positionPct(log.section),
-    tela: typeof screen === 'undefined' ? '' : `${screen.width}x${screen.height}`,
+    tela: log.screenSize ?? (typeof screen === 'undefined' ? '' : `${screen.width}x${screen.height}`),
     teste: /^teste/i.test(log.visitorId) ? 'sim' : 'não',
     aberto_de: log.openedFrom ?? '',
     livros_vistos: log.booksSeen ?? '',

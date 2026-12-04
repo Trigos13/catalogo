@@ -18,6 +18,7 @@ import {
 import {
   buildExcelWorkbook,
   parseCsvOrTsvText,
+  fetchSheetLogs,
   parseExcelArrayBuffer,
   parseGoogleSheetCsvUrl,
 } from '../utils/spreadsheet';
@@ -120,19 +121,15 @@ export const SpreadsheetModal: React.FC<SpreadsheetModalProps> = ({
 
     setIsLoading(true);
     try {
-      const response = await fetch(csvUrl);
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const csvText = await response.text();
-      if (csvText.trim().startsWith('<!doctype html') || csvText.trim().startsWith('<html')) {
+      const result = await fetchSheetLogs(sheetUrl, day1Date, day2Date);
+      if (result.privateSheet) {
         setErrorMsg(
           'A planilha está privada. No Google Sheets, clique em Compartilhar e mude para "Qualquer pessoa com o link" (ou Arquivo > Compartilhar > Publicar na Web como CSV).'
         );
         return;
       }
-
-      const parsed = parseCsvOrTsvText(csvText, day1Date, day2Date);
+      const parsed = result.logs;
+      const csvText = result.rawText;
       if (parsed.length === 0 && onSwitchToBookImport) {
         const bookResult = parseBookFileTextWithDiagnostics(csvText);
         if (bookResult.books.length > 0) {
