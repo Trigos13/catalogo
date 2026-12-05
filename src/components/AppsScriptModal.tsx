@@ -72,11 +72,13 @@ function criarLegenda(ss) {
   const linhas = HEADERS.filter((k) => ESCONDIDAS.indexOf(k) < 0).map((k) => COLUNAS[k]);
   const visitas = [
     ['', ''],
-    ['Aba Visitas', 'Uma linha por participante em cada dia, somando as linhas das abas Dia 1 e Dia 2.'],
+    ['Aba Visitas', 'Uma linha por visita: cada vez que a pessoa abriu o site (a contagem de ações recomeça do 1).'],
+    ['Visita nº', '1 = primeira vez que a pessoa abriu o site naquele dia, 2 = segunda vez...'],
     ['Entrada / Saída', 'Hora da primeira e da última ação da visita.'],
     ['Até abrir o 1º livro (s)', 'Tempo ativo até a pessoa abrir o primeiro livro (vazio se não abriu nenhum).'],
     ['Livros diferentes', 'Livros distintos abertos (abrir o mesmo duas vezes conta uma).'],
     ['Pesquisas sem resultado', 'Pesquisas que não acharam nenhum livro.'],
+    ['Saída registrada?', 'sim = a visita terminou com a linha "Saiu do site". não = o celular fechou ou bloqueou antes de avisar (o tempo até a última ação continua valendo).'],
   ];
   legenda.getRange(1, 1, linhas.length + visitas.length + 1, 2).setValues([['Coluna', 'O que quer dizer'], ...linhas, ...visitas]);
   legenda.getRange(1, 1, 1, 2).setFontWeight('bold');
@@ -97,7 +99,14 @@ function atualizarResumo() {
     if (!sheet) return;
     prepararAba(sheet);
     if (sheet.getLastRow() < 2) return;
-    const [, ...rows] = sheet.getDataRange().getValues();
+    // Data e hora como aparecem na tela (o valor bruto de uma hora é uma data de 1899).
+    const range = sheet.getDataRange();
+    const telas = range.getDisplayValues();
+    const [, ...rows] = range.getValues().map((r, i) => {
+      r[col('data')] = telas[i][col('data')];
+      r[col('hora')] = telas[i][col('hora')];
+      return r;
+    });
     rows.forEach((r) => {
       todas.push(r);
       if (r[col('teste')] === 'sim') return;
@@ -127,16 +136,34 @@ function atualizarResumo() {
 const VISITAS = ${JSON.stringify(VISIT_COLUMNS)};
 function criarVisitas(ss, todas) {
   const col = (k) => HEADERS.indexOf(k);
+  // "03/12/2026" + "13:37:22" → número que dá para ordenar.
+  const quando = (r) => {
+    const d = String(r[col('data')]).split('/');
+    const h = String(r[col('hora')]).split(':');
+    return ((Number(d[2]) || 0) * 10000 + (Number(d[1]) || 0) * 100 + (Number(d[0]) || 0)) * 100000 +
+      (Number(h[0]) || 0) * 3600 + (Number(h[1]) || 0) * 60 + (Number(h[2]) || 0);
+  };
   const grupos = {};
   todas.forEach((r) => {
+    if (!r[col('visitante')]) return;
     const chave = r[col('visitante')] + '|' + r[col('dia')];
     (grupos[chave] = grupos[chave] || []).push(r);
   });
-  const linhas = Object.values(grupos).map((rs) => {
-    rs.sort((a, b) => (Number(a[col('passo')]) || 0) - (Number(b[col('passo')]) || 0));
+  // Cada vez que o site é aberto a contagem de ações recomeça do 1: é uma visita nova.
+  const visitas = [];
+  Object.values(grupos).forEach((rs) => {
+    rs.sort((a, b) => quando(a) - quando(b) || (Number(b[col('passo')]) || 0) - (Number(a[col('passo')]) || 0));
+    let atual = null;
+    rs.forEach((r) => {
+      if (!atual || Number(r[col('passo')]) === 1) visitas.push((atual = []));
+      atual.push(r);
+    });
+  });
+  const linhas = visitas.map((rs, i) => {
+    const anteriores = visitas.slice(0, i).filter((v) => v[0][col('visitante')] === rs[0][col('visitante')] && v[0][col('dia')] === rs[0][col('dia')]).length;
     // A linha "Saiu do site" já é a soma da visita: fica fora das somas.
     const acoes = rs.filter((r) => r[col('acao')] !== 'Saiu do site');
-    const soma = (k) => acoes.reduce((s, r) => s + (Number(r[col(k)]) || 0), 0);
+    const soma = (k) => Math.round(acoes.reduce((s, r) => s + (Number(r[col(k)]) || 0), 0) * 10) / 10;
     const primeiro = acoes.findIndex((r) => r[col('acao')] === 'Abriu livro');
     const ateLivro = primeiro < 0 ? '' : acoes.slice(0, primeiro).reduce((s, r) => s + (Number(r[col('duracao_s')]) || 0), 0);
     const abertos = acoes.filter((r) => r[col('acao')] === 'Abriu livro');
@@ -149,21 +176,24 @@ function criarVisitas(ss, todas) {
     const primeira = rs[0];
     const ultima = rs[rs.length - 1];
     return [
-      primeira[col('visitante')], primeira[col('dia')], primeira[col('data')], primeira[col('origem')], primeira[col('aparelho')],
+      primeira[col('visitante')], anteriores + 1, primeira[col('dia')], primeira[col('data')], primeira[col('origem')], primeira[col('aparelho')],
       primeira[col('hora')], ultima[col('hora')],
       soma('duracao_s'), soma('total_parado_s'), soma('total_fora_aba_s'), ateLivro,
       abertos.length, new Set(abertos.map((r) => r[col('pagina')])).size,
       pesquisas.length, pesquisas.filter((r) => /· 0 resultado/.test(String(r[col('onde')]))).length,
       acoes.filter((r) => r[col('acao')] === 'Filtrou por').length,
       Object.entries(partes).map(([n, s]) => n + ' ' + s).join(' · '),
+      ultima[col('acao')] === 'Saiu do site' ? 'sim' : 'não',
       primeira[col('teste')],
     ];
   });
-  const visitas = ss.getSheetByName('Visitas') || ss.insertSheet('Visitas');
-  visitas.clearContents();
-  visitas.getRange(1, 1, linhas.length + 1, VISITAS.length).setValues([VISITAS, ...linhas]);
-  visitas.getRange(1, 1, 1, VISITAS.length).setFontWeight('bold').setWrap(true);
-  visitas.setFrozenRows(1);
+  const aba = ss.getSheetByName('Visitas') || ss.insertSheet('Visitas');
+  aba.clear();
+  // Data, Entrada e Saída como texto: assim não viram datas de 1899.
+  ['Data', 'Entrada', 'Saída'].forEach((t) => aba.getRange(1, VISITAS.indexOf(t) + 1, linhas.length + 1, 1).setNumberFormat('@'));
+  aba.getRange(1, 1, linhas.length + 1, VISITAS.length).setValues([VISITAS, ...linhas]);
+  aba.getRange(1, 1, 1, VISITAS.length).setFontWeight('bold').setWrap(true);
+  aba.setFrozenRows(1);
 }`;
 
 export const AppsScriptModal: React.FC<AppsScriptModalProps> = ({ isOpen, onClose }) => {

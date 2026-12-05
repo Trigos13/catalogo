@@ -58,8 +58,31 @@ test('o detalhe do painel mostra os mesmos valores que a planilha gravou', () =>
 test('a aba Visitas do painel faz a mesma conta da planilha', () => {
   const logs = parseCsvOrTsvText(asCsv(true), '05/12/2026', '06/12/2026');
   assert.deepEqual(Object.values(buildVisits(logs)[0]), [
-    'p_abc', 'Dia 1', '05/12/2026', 'qr', 'celular', '10:00:00', '10:01:33', 74, 5, 4, 23, 1, 1, 1, 1, 0, 'Resumo 16 · Sobre o autor 35', 'não',
+    'p_abc', 1, 'Dia 1', '05/12/2026', 'qr', 'celular', '10:00:00', '10:01:33', 74, 5, 4, 23, 1, 1, 1, 1, 0, 'Resumo 16 · Sobre o autor 35', 'sim', 'não',
   ]);
+});
+
+test('Visitas: cada vez que a contagem recomeça do 1 é uma visita nova', () => {
+  const logs = parseCsvOrTsvText(asCsv(true), '05/12/2026', '06/12/2026');
+  const again = logs.slice(0, 1).map((l) => ({ ...l, id: 'x', startedAt: '11:00:00', activeSeconds: 7 }));
+  const visits = buildVisits([...logs, ...again]);
+  assert.equal(visits.length, 2);
+  assert.equal(visits[1]['Visita nº'], 2);
+  assert.equal(visits[1]['Tempo ativo (s)'], 7);
+  assert.equal(visits[1]['Saída registrada?'], 'não');
+});
+
+test('Excel baixado do Google: data e hora em número viram texto', () => {
+  const keys = SHEET_COLUMNS.map((c) => c.key);
+  const ws = XLSX.utils.aoa_to_sheet([keys.map(label), ...rows.map((r) => keys.map((k) => r[k]))]);
+  ws['A2'] = { t: 'n', v: 46359 }; // 03/12/2026
+  ws['B2'] = { t: 'n', v: 0.68 }; // 16:19:12
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Dia 1');
+  const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+  const [first] = parseExcelArrayBuffer(buf, '03/12/2026', '04/12/2026');
+  assert.equal(first.date, '03/12/2026');
+  assert.equal(first.startedAt, '16:19:12');
 });
 
 test('o resumo do dia não soma de novo a linha "Saiu do site"', () => {

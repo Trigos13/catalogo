@@ -140,12 +140,25 @@ function searchText(book: BookItem): string {
   return s;
 }
 
-// Cada palavra da busca precisa aparecer no livro, em qualquer ordem: "machado de assis" acha "ASSIS, Machado de".
+// Cada palavra da busca precisa começar uma palavra do livro, em qualquer ordem: "machado de assis" acha
+// "ASSIS, Machado de", e "it" não acha mais todo livro com "literatura" (achava os 1.823).
+let queryCache: { query: string; patterns: RegExp[] } = { query: '', patterns: [] };
+function queryPatterns(query: string): RegExp[] {
+  if (queryCache.query !== query) {
+    const words = foldText(query).split(/[\s,;]+/).filter(Boolean);
+    queryCache = {
+      query,
+      patterns: words.map((w) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u')),
+    };
+  }
+  return queryCache.patterns;
+}
+
 function matchesQuery(book: BookItem, query: string): boolean {
-  const words = foldText(query).split(/[\s,;]+/).filter(Boolean);
-  if (words.length === 0) return true;
+  const patterns = queryPatterns(query);
+  if (patterns.length === 0) return true;
   const text = searchText(book);
-  return words.every((w) => text.includes(w));
+  return patterns.every((re) => re.test(text));
 }
 
 function matchesFacetSelections(

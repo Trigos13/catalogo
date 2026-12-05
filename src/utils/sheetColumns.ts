@@ -67,15 +67,22 @@ export function parsePartTimes(raw: unknown): Record<string, number> | undefined
 
 // Aba "Visitas": uma linha por participante em cada dia (mesma conta do Apps Script).
 export const VISIT_COLUMNS = [
-  'Participante', 'Dia', 'Data', 'Entrou por', 'Aparelho', 'Entrada', 'Saída',
+  'Participante', 'Visita nº', 'Dia', 'Data', 'Entrou por', 'Aparelho', 'Entrada', 'Saída',
   'Tempo ativo (s)', 'Tempo parado (s)', 'Tempo fora da aba (s)', 'Até abrir o 1º livro (s)',
   'Livros abertos', 'Livros diferentes', 'Pesquisas', 'Pesquisas sem resultado', 'Filtros usados',
-  'Tempo em cada parte (s)', 'É teste?',
+  'Tempo em cada parte (s)', 'Saída registrada?', 'É teste?',
 ] as const;
 
 export type VisitRow = Record<(typeof VISIT_COLUMNS)[number], string | number>;
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
+
+// "03/12/2026" + "13:37:22" → número que dá para ordenar.
+const whenKey = (log: ActivityLog) => {
+  const [d, m, y] = log.date.split('/').map(Number);
+  const [h, mi, se] = log.startedAt.split(':').map(Number);
+  return ((y || 0) * 10000 + (m || 0) * 100 + (d || 0)) * 100000 + (h || 0) * 3600 + (mi || 0) * 60 + (se || 0);
+};
 
 export function buildVisits(logs: ActivityLog[]): VisitRow[] {
   const groups = new Map<string, ActivityLog[]>();
@@ -83,8 +90,20 @@ export function buildVisits(logs: ActivityLog[]): VisitRow[] {
     const key = `${log.visitorId}|${log.day}`;
     groups.set(key, [...(groups.get(key) ?? []), log]);
   }
-  return Array.from(groups.values()).map((rs) => {
-    rs = [...rs].sort((a, b) => (a.step ?? 0) - (b.step ?? 0) || a.startedAt.localeCompare(b.startedAt));
+  // Cada vez que o site é aberto a contagem de ações recomeça do 1: é uma visita nova.
+  const visits: ActivityLog[][] = [];
+  for (const rs of groups.values()) {
+    const sorted = [...rs].sort((a, b) => whenKey(a) - whenKey(b) || (b.step ?? 0) - (a.step ?? 0));
+    let current: ActivityLog[] | null = null;
+    for (const r of sorted) {
+      if (!current || r.step === 1) visits.push((current = []));
+      current.push(r);
+    }
+  }
+  const seen = new Map<string, number>();
+  return visits.map((rs) => {
+    const key = `${rs[0].visitorId}|${rs[0].day}`;
+    seen.set(key, (seen.get(key) ?? 0) + 1);
     // A linha "Saiu do site" já é a soma da visita: fica fora das somas.
     const acts = rs.filter((r) => r.action !== 'Saiu do site');
     const sum = (f: (r: ActivityLog) => number) => round1(acts.reduce((s, r) => s + (f(r) || 0), 0));
@@ -97,6 +116,7 @@ export function buildVisits(logs: ActivityLog[]): VisitRow[] {
     const last = rs[rs.length - 1];
     return {
       Participante: first.visitorId,
+      'Visita nº': seen.get(key)!,
       Dia: first.day === 'day2' ? 'Dia 2' : 'Dia 1',
       Data: first.date,
       'Entrou por': first.origin,
@@ -113,6 +133,7 @@ export function buildVisits(logs: ActivityLog[]): VisitRow[] {
       'Pesquisas sem resultado': searches.filter((r) => /· 0 resultado/.test(r.section)).length,
       'Filtros usados': acts.filter((r) => r.action === 'Filtrou por').length,
       'Tempo em cada parte (s)': Object.entries(parts).map(([n, s]) => `${n} ${s}`).join(' · '),
+      'Saída registrada?': last.action === 'Saiu do site' ? 'sim' : 'não',
       'É teste?': /^teste/i.test(first.visitorId) ? 'sim' : 'não',
     };
   });

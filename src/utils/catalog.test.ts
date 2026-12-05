@@ -134,3 +134,10 @@ test('filtro de ano: mais novo primeiro e "Não informado" no fim', () => {
     .options.map((o) => o.value);
   assert.deepEqual(years, ['2026', '2020', '2019', '1800', 'Não informado']);
 });
+
+test('busca procura pelo começo das palavras: "it" não acha "literatura"', () => {
+  const mk = (id: string, title: string) => ({ ...CATALOG_BOOKS[0], id, title, authors: 'Fulano', fullReference: '', publication: '', publisher: '', series: '', classification: '', code: '', isbn: '' });
+  const list = [mk('a', 'It: a coisa'), mk('b', 'Literatura brasileira'), mk('c', 'Itália')];
+  const ids = filterAndSortBooks(list as any, { ...DEFAULT_CATALOG_FILTERS, query: 'it' }).map((b) => b.id).sort();
+  assert.deepEqual(ids, ['a', 'c']);
+});

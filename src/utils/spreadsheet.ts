@@ -183,6 +183,19 @@ function normalizeStatus(raw: unknown, action: string): ActivityStatus {
   return 'completed';
 }
 
+// No Excel baixado do Google Sheets, data e hora vêm como número (dias desde 30/12/1899).
+const pad2 = (n: number) => String(n).padStart(2, '0');
+function excelDateText(v: unknown): unknown {
+  if (typeof v !== 'number' || v < 1) return v;
+  const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);
+  return `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
+}
+function excelTimeText(v: unknown): unknown {
+  if (typeof v !== 'number' || v < 0) return v;
+  const secs = Math.round((v % 1) * 86400) % 86400;
+  return `${pad2(Math.floor(secs / 3600))}:${pad2(Math.floor((secs % 3600) / 60))}:${pad2(secs % 60)}`;
+}
+
 function pickDefined<T extends Record<string, unknown>>(obj: T): Partial<T> {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
@@ -197,7 +210,7 @@ export function parseSpreadsheetRows(
   const distinctDates = Array.from(
     new Set(
       rows
-        .map((r) => String(getField(r, ['data', 'date']) ?? '').trim())
+        .map((r) => String(excelDateText(getField(r, ['data', 'date'])) ?? '').trim())
         .filter(Boolean)
     )
   ).sort();
@@ -225,9 +238,9 @@ export function parseSpreadsheetRows(
     const rawClicks = getField(row, ['total_cliques', 'cliques', 'clicks']);
     const rawOrigin = getField(row, ['origem', 'origin', 'src']);
     const rawDevice = getField(row, ['aparelho', 'device']);
-    const rawStart = getField(row, ['hora', 'inicio', 'started_at', 'horario', 'time']);
+    const rawStart = excelTimeText(getField(row, ['hora', 'inicio', 'started_at', 'horario', 'time']));
     const rawDay = getField(row, ['dia', 'day', 'periodo']);
-    const rawDate = getField(row, ['data', 'date']);
+    const rawDate = excelDateText(getField(row, ['data', 'date']));
     const rawStatus = getField(row, ['status', 'estado']);
     const rawStep = Number(getField(row, ['passo', 'step']));
     const rawId = optionalText(getField(row, ['id']));
@@ -333,6 +346,22 @@ export async function fetchSheetLogs(
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.text();
   };
+  // 1º: a planilha inteira em Excel (todas as abas, valores certos). O CSV por aba às vezes perde linhas
+  // e transforma horas em datas, então fica só de reserva.
+  const id = url.trim().match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/)?.[1];
+  if (id && id !== 'e') {
+    try {
+      const res = await fetch(`https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`, { cache: 'no-store' });
+      const buf = res.ok ? await res.arrayBuffer() : null;
+      // Arquivo Excel começa com "PK" (é um zip); a página de login, não.
+      if (buf && new Uint8Array(buf.slice(0, 2)).join() === '80,75') {
+        const logs = parseExcelArrayBuffer(buf, day1Date, day2Date);
+        if (logs.length > 0) return { logs, tabs: 2, privateSheet: false, rawText: '' };
+      }
+    } catch {
+      // segue para o CSV
+    }
+  }
   const tabUrls = googleSheetDayTabUrls(url);
   const tabTexts = await Promise.all(tabUrls.map((u) => read(u).catch(() => '')));
   const okTabs = tabTexts.filter((t) => t.trim() && !looksLikeHtml(t));
