@@ -8,10 +8,10 @@ import * as XLSX from 'xlsx';
 
 // Uma visita como o Apps Script grava: título com os nomes claros, colunas na ordem do HEADERS.
 const rows: Record<string, string | number>[] = [
-  { data: '05/12/2026', hora: '10:00:00', visitante: 'p_abc', dia: 'Dia 1', condicao: 'dia1_alta_densidade', pagina: 'Catálogo', origem: 'qr', passo: 1, acao: 'Abriu a página', onde: '-', duracao_s: 20, posicao_pct: '', itens_abertos: 0, destino: 'Pesquisou · Catálogo', veio_de: '', tela: '390x844', aparelho: 'celular', teste: 'não', total_visivel_s: 20, total_fora_aba_s: 0, total_parado_s: 5, rolagem_max_pct: 40, total_cliques: 2, aberto_de: '', livros_vistos: '', tempo_por_parte: '', id: 'log-1' },
-  { data: '05/12/2026', hora: '10:00:20', visitante: 'p_abc', dia: 'Dia 1', condicao: 'dia1_alta_densidade', pagina: 'Catálogo', origem: 'qr', passo: 2, acao: 'Pesquisou', onde: '"machado" · 0 resultado(s)', duracao_s: 3, posicao_pct: '', itens_abertos: 0, destino: '', veio_de: '', tela: '390x844', aparelho: 'celular', teste: 'não', total_visivel_s: 3, total_fora_aba_s: 0, total_parado_s: 0, rolagem_max_pct: 0, total_cliques: 1, aberto_de: '', livros_vistos: '', tempo_por_parte: '', id: 'log-2' },
-  { data: '05/12/2026', hora: '10:00:23', visitante: 'p_abc', dia: 'Dia 1', condicao: 'dia1_alta_densidade', pagina: 'Dom Casmurro', origem: 'qr', passo: 3, acao: 'Abriu livro', onde: 'posição 3 de 20', duracao_s: 51, posicao_pct: 15, itens_abertos: 1, destino: 'Saiu do site · Dom Casmurro', veio_de: 'Pesquisou · Catálogo', tela: '390x844', aparelho: 'celular', teste: 'não', total_visivel_s: 51, total_fora_aba_s: 4, total_parado_s: 0, rolagem_max_pct: 90, total_cliques: 3, aberto_de: 'lista', livros_vistos: 12, tempo_por_parte: 'Resumo 16s · Sobre o autor 35s', id: 'log-3' },
-  { data: '05/12/2026', hora: '10:01:33', visitante: 'p_abc', dia: 'Dia 1', condicao: 'dia1_alta_densidade', pagina: 'Dom Casmurro', origem: 'qr', passo: 4, acao: 'Saiu do site', onde: '-', duracao_s: 74, posicao_pct: '', itens_abertos: 1, destino: '', veio_de: '', tela: '390x844', aparelho: 'celular', teste: 'não', total_visivel_s: 74, total_fora_aba_s: 4, total_parado_s: 5, rolagem_max_pct: 90, total_cliques: 6, aberto_de: '', livros_vistos: 12, tempo_por_parte: 'Resumo 16s · Sobre o autor 35s', id: 'log-4' },
+  { data: '05/12/2026', hora: '10:00:00', visitante: 'p_abc', dia: 'Dia 1', condicao: 'dia1_alta_densidade', pagina: 'Catálogo', origem: 'qr', passo: 1, acao: 'Abriu a página', onde: '-', duracao_s: 20, posicao_pct: '', itens_abertos: 0, destino: 'Pesquisou · Catálogo', veio_de: '', tela: '390x844', aparelho: 'celular', teste: 'não', total_visivel_s: 20, total_fora_aba_s: 0, total_parado_s: 5, rolagem_max_pct: 40, total_cliques: 2, aberto_de: '', livros_vistos: '', tempo_por_parte: '', id: 'log-1', capas_na_tela: '' },
+  { data: '05/12/2026', hora: '10:00:20', visitante: 'p_abc', dia: 'Dia 1', condicao: 'dia1_alta_densidade', pagina: 'Catálogo', origem: 'qr', passo: 2, acao: 'Pesquisou', onde: '"machado" · 0 resultado(s)', duracao_s: 3, posicao_pct: '', itens_abertos: 0, destino: '', veio_de: '', tela: '390x844', aparelho: 'celular', teste: 'não', total_visivel_s: 3, total_fora_aba_s: 0, total_parado_s: 0, rolagem_max_pct: 0, total_cliques: 1, aberto_de: '', livros_vistos: '', tempo_por_parte: '', id: 'log-2', capas_na_tela: '' },
+  { data: '05/12/2026', hora: '10:00:23', visitante: 'p_abc', dia: 'Dia 1', condicao: 'dia1_alta_densidade', pagina: 'Dom Casmurro', origem: 'qr', passo: 3, acao: 'Abriu livro', onde: 'posição 3 de 20', duracao_s: 51, posicao_pct: 15, itens_abertos: 1, destino: 'Saiu do site · Dom Casmurro', veio_de: 'Pesquisou · Catálogo', tela: '390x844', aparelho: 'celular', teste: 'não', total_visivel_s: 51, total_fora_aba_s: 4, total_parado_s: 0, rolagem_max_pct: 90, total_cliques: 3, aberto_de: 'lista', livros_vistos: 12, tempo_por_parte: 'Resumo 16s · Sobre o autor 35s', id: 'log-3', capas_na_tela: 'Dom Casmurro 8s · Iracema 3s' },
+  { data: '05/12/2026', hora: '10:01:33', visitante: 'p_abc', dia: 'Dia 1', condicao: 'dia1_alta_densidade', pagina: 'Dom Casmurro', origem: 'qr', passo: 4, acao: 'Saiu do site', onde: '-', duracao_s: 74, posicao_pct: '', itens_abertos: 1, destino: '', veio_de: '', tela: '390x844', aparelho: 'celular', teste: 'não', total_visivel_s: 74, total_fora_aba_s: 4, total_parado_s: 5, rolagem_max_pct: 90, total_cliques: 6, aberto_de: '', livros_vistos: 12, tempo_por_parte: 'Resumo 16s · Sobre o autor 35s', id: 'log-4', capas_na_tela: '' },
 ];
 const label = (k: string) => SHEET_COLUMNS.find((c) => c.key === k)!.label;
 const asCsv = (useLabels: boolean) => {
@@ -58,7 +58,7 @@ test('o detalhe do painel mostra os mesmos valores que a planilha gravou', () =>
 test('a aba Visitas do painel faz a mesma conta da planilha', () => {
   const logs = parseCsvOrTsvText(asCsv(true), '05/12/2026', '06/12/2026');
   assert.deepEqual(Object.values(buildVisits(logs)[0]), [
-    'p_abc', 1, 'Dia 1', '05/12/2026', 'qr', 'celular', '10:00:00', '10:01:33', 74, 5, 4, 23, 1, 1, 1, 1, 0, 'Resumo 16 · Sobre o autor 35', 'sim', 'não',
+    'Pessoa 1', 'p_abc', 1, 'Dia 1', '05/12/2026', 'qr', 'celular', '10:00:00', '10:01:33', 74, 5, 4, 23, 1, 1, 1, 1, 0, 'Resumo 16 · Sobre o autor 35', 0, 0, 'não', 0, '', 'sim', 'não',
   ]);
 });
 
@@ -70,6 +70,14 @@ test('Visitas: cada vez que a contagem recomeça do 1 é uma visita nova', () =>
   assert.equal(visits[1]['Visita nº'], 2);
   assert.equal(visits[1]['Tempo ativo (s)'], 7);
   assert.equal(visits[1]['Saída registrada?'], 'não');
+});
+
+test('Visitas: reabrir o site em até 30 s (recarregar) continua a mesma visita', () => {
+  const logs = parseCsvOrTsvText(asCsv(true), '05/12/2026', '06/12/2026');
+  const again = logs.slice(0, 1).map((l) => ({ ...l, id: 'x', startedAt: '10:01:40', activeSeconds: 7 }));
+  const visits = buildVisits([...logs, ...again]);
+  assert.equal(visits.length, 1);
+  assert.equal(visits[0]['Saída'], '10:01:40');
 });
 
 test('Excel baixado do Google: data e hora em número viram texto', () => {
@@ -106,4 +114,22 @@ test('Excel baixado da planilha: lê Dia 1 e pula Resumo, Legenda e Visitas', ()
 test('parsePartTimes lê o texto da coluna Tempo em cada parte', () => {
   assert.deepEqual(parsePartTimes('Resumo 12s · Sobre o autor 35s'), { Resumo: 12, 'Sobre o autor': 35 });
   assert.equal(parsePartTimes(''), undefined);
+});
+
+test('Visitas: voltas rápidas, buscas refeitas, outro dia e resposta da pergunta', () => {
+  const base = parseCsvOrTsvText(asCsv(true), '05/12/2026', '06/12/2026')[0];
+  const at = (startedAt: string, extra: Partial<typeof base>) => ({ ...base, id: startedAt, startedAt, ...extra });
+  const logs = [
+    at('10:00:00', { step: 1, action: 'Abriu a página' }),
+    at('10:00:10', { step: 2, action: 'Pesquisou', section: '"it" · 8 resultado(s)', cameFrom: 'Abriu a página · Catálogo' }),
+    at('10:00:15', { step: 3, action: 'Pesquisou', section: '"stephen" · 0 resultado(s)', cameFrom: 'Pesquisou · Catálogo' }),
+    at('10:00:20', { step: 4, action: 'Abriu livro', activeSeconds: 4, nextAction: 'Voltou à listagem · Catálogo' }),
+    at('10:00:30', { step: 5, action: 'Respondeu pergunta', section: 'Mais ou menos' }),
+    { ...base, id: 'd2', day: 'day2' as const, step: 1, action: 'Abriu a página' },
+  ];
+  const v = buildVisits(logs).find((x) => x.Dia === 'Dia 1')!;
+  assert.equal(v['Voltas rápidas (livro < 10 s)'], 1);
+  assert.equal(v['Buscas refeitas'], 1);
+  assert.equal(v['Voltou no outro dia?'], 'sim');
+  assert.equal(v['Resposta da pergunta'], 'Mais ou menos');
 });

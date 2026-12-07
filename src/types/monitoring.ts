@@ -31,6 +31,7 @@ export interface ActivityLog {
   itemsOpened?: number; // `itens_abertos`: livros abertos na visita até aqui
   openedFrom?: string; // `aberto_de`: de onde o livro foi aberto (lista, busca, mesmo autor...)
   booksSeen?: number; // `livros_vistos`: capas vistas na lista antes de abrir (na saída: total da visita)
+  coversSeen?: Record<string, number>; // `capas_na_tela`: segundos de cada capa da lista na tela
   partTimes?: Record<string, number>; // `tempo_por_parte`: segundos de cada parte da ficha na tela
   screenSize?: string; // `tela`: largura x altura (lida da planilha; ao vivo, vem da tela no envio)
 }

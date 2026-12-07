@@ -30,6 +30,7 @@ export const SHEET_COLUMNS: { key: string; label: string; description: string }[
   { key: 'livros_vistos', label: 'Capas vistas antes', description: 'Quantas capas a pessoa viu na lista antes de abrir este livro.' },
   { key: 'tempo_por_parte', label: 'Tempo em cada parte', description: 'Segundos lendo cada parte da ficha do livro. Ex.: Resumo 12s · Sobre o autor 35s.' },
   { key: 'id', label: 'id (técnico)', description: 'Usado só pelo script para atualizar a linha (fica escondida).' },
+  { key: 'capas_na_tela', label: 'Capas na tela (s)', description: 'Livros que apareceram na lista durante esta ação e quantos segundos cada um ficou na tela (os 30 que mais ficaram). Mostra o que a pessoa viu e não abriu.' },
 ];
 
 export const HIDDEN_SHEET_COLUMNS = ['total_visivel_s', 'id'];
@@ -67,10 +68,11 @@ export function parsePartTimes(raw: unknown): Record<string, number> | undefined
 
 // Aba "Visitas": uma linha por participante em cada dia (mesma conta do Apps Script).
 export const VISIT_COLUMNS = [
-  'Participante', 'Visita nº', 'Dia', 'Data', 'Entrou por', 'Aparelho', 'Entrada', 'Saída',
+  'Pessoa', 'Participante', 'Visita nº', 'Dia', 'Data', 'Entrou por', 'Aparelho', 'Entrada', 'Saída',
   'Tempo ativo (s)', 'Tempo parado (s)', 'Tempo fora da aba (s)', 'Até abrir o 1º livro (s)',
   'Livros abertos', 'Livros diferentes', 'Pesquisas', 'Pesquisas sem resultado', 'Filtros usados',
-  'Tempo em cada parte (s)', 'Saída registrada?', 'É teste?',
+  'Tempo em cada parte (s)', 'Voltas rápidas (livro < 10 s)', 'Buscas refeitas', 'Voltou no outro dia?',
+  'Livros indicados', 'Resposta da pergunta', 'Saída registrada?', 'É teste?',
 ] as const;
 
 export type VisitRow = Record<(typeof VISIT_COLUMNS)[number], string | number>;
@@ -86,7 +88,9 @@ const whenKey = (log: ActivityLog) => {
 
 export function buildVisits(logs: ActivityLog[]): VisitRow[] {
   const groups = new Map<string, ActivityLog[]>();
+  const daysOf = new Map<string, Set<string>>();
   for (const log of logs) {
+    if (!/^teste/i.test(log.visitorId)) daysOf.set(log.visitorId, (daysOf.get(log.visitorId) ?? new Set()).add(log.day));
     const key = `${log.visitorId}|${log.day}`;
     groups.set(key, [...(groups.get(key) ?? []), log]);
   }
@@ -96,12 +100,16 @@ export function buildVisits(logs: ActivityLog[]): VisitRow[] {
     const sorted = [...rs].sort((a, b) => whenKey(a) - whenKey(b) || (b.step ?? 0) - (a.step ?? 0));
     let current: ActivityLog[] | null = null;
     for (const r of sorted) {
-      if (!current || r.step === 1) visits.push((current = []));
+      // Reabrir o site em até 30 s (recarregar a página) continua a mesma visita.
+      if (!current || (r.step === 1 && whenKey(r) - whenKey(current[current.length - 1]) > 30)) visits.push((current = []));
       current.push(r);
     }
   }
+  visits.sort((a, b) => whenKey(a[0]) - whenKey(b[0]));
   const seen = new Map<string, number>();
+  const people = new Map<string, string>();
   return visits.map((rs) => {
+    if (!people.has(rs[0].visitorId)) people.set(rs[0].visitorId, `Pessoa ${people.size + 1}`);
     const key = `${rs[0].visitorId}|${rs[0].day}`;
     seen.set(key, (seen.get(key) ?? 0) + 1);
     // A linha "Saiu do site" já é a soma da visita: fica fora das somas.
@@ -115,6 +123,7 @@ export function buildVisits(logs: ActivityLog[]): VisitRow[] {
     const first = rs[0];
     const last = rs[rs.length - 1];
     return {
+      Pessoa: people.get(first.visitorId)!,
       Participante: first.visitorId,
       'Visita nº': seen.get(key)!,
       Dia: first.day === 'day2' ? 'Dia 2' : 'Dia 1',
@@ -133,6 +142,11 @@ export function buildVisits(logs: ActivityLog[]): VisitRow[] {
       'Pesquisas sem resultado': searches.filter((r) => /· 0 resultado/.test(r.section)).length,
       'Filtros usados': acts.filter((r) => r.action === 'Filtrou por').length,
       'Tempo em cada parte (s)': Object.entries(parts).map(([n, s]) => `${n} ${s}`).join(' · '),
+      'Voltas rápidas (livro < 10 s)': opened.filter((r) => r.activeSeconds < 10 && !!r.nextAction && !r.nextAction.startsWith('Saiu do site')).length,
+      'Buscas refeitas': searches.filter((r) => (r.cameFrom ?? '').startsWith('Pesquisou')).length,
+      'Voltou no outro dia?': (daysOf.get(first.visitorId)?.size ?? 0) > 1 ? 'sim' : 'não',
+      'Livros indicados': acts.filter((r) => r.action === 'Indicou livro').length,
+      'Resposta da pergunta': acts.filter((r) => r.action === 'Respondeu pergunta').map((r) => r.section).pop() ?? '',
       'Saída registrada?': last.action === 'Saiu do site' ? 'sim' : 'não',
       'É teste?': /^teste/i.test(first.visitorId) ? 'sim' : 'não',
     };

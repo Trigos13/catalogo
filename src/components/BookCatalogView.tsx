@@ -40,6 +40,7 @@ import {
 } from '../utils/catalog';
 import { BookDossierPanels } from './BookDossierPanels';
 import { CatalogFilterPanel } from './CatalogFilterPanel';
+import { SuggestBookModal } from './SuggestBookModal';
 
 interface BookCatalogViewProps {
   books: BookItem[];
@@ -148,6 +149,8 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
   const listPublisher = (b: BookItem) =>
     b.publisher || (b.publication.split(':')[1] ?? '').split(',')[0].trim();
   const [expandedSummaries, setExpandedSummaries] = useState<Record<string, boolean>>({});
+  // Indicar um livro: null = fechado; o texto = de onde veio (pesquisa sem resultado ou link fixo).
+  const [suggest, setSuggest] = useState<{ title: string; from: string } | null>(null);
   const [isDetailSummaryOpen, setIsDetailSummaryOpen] = useState(true);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [isEditingCover, setIsEditingCover] = useState(false);
@@ -984,13 +987,24 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                 <p className="mt-1 text-xs text-slate-500">
                   Ajuste os termos da busca ou limpe as opções do painel de filtros.
                 </p>
-                <button
-                  type="button"
-                  onClick={handleClearFilters}
-                  className="mt-4 px-4 min-h-[44px] sm:min-h-[36px] text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl sm:rounded-lg transition-colors cursor-pointer"
-                >
-                  Limpar filtros
-                </button>
+                <div className="mt-4 flex flex-col sm:flex-row gap-2 justify-center">
+                  {filters.query.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setSuggest({ title: filters.query.trim(), from: 'pesquisa sem resultado' })}
+                      className="px-4 min-h-[44px] sm:min-h-[36px] text-xs font-semibold text-blue-700 bg-white border border-blue-700 hover:bg-blue-50 rounded-xl sm:rounded-lg transition-colors cursor-pointer"
+                    >
+                      Indicar este livro para a biblioteca
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleClearFilters}
+                    className="px-4 min-h-[44px] sm:min-h-[36px] text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl sm:rounded-lg transition-colors cursor-pointer"
+                  >
+                    Limpar filtros
+                  </button>
+                </div>
               </div>
             ) : (
               visibleBooks.map((book) => {
@@ -1007,6 +1021,7 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                     key={book.id}
                     data-testid={`book-card-${book.id}`}
                     data-livro-na-lista={book.id}
+                    data-titulo={book.title}
                     className="sm:flex items-start gap-4 sm:gap-6"
                   >
                     {/* Celular: cartão compacto (3 a 4 livros por tela); o cartão inteiro abre o livro. */}
@@ -1142,6 +1157,27 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
               >
                 Mostrar mais livros ({totalMatching - visibleBooks.length})
               </button>
+            )}
+            {books.length > 0 && (
+              <p className="mt-6 mb-2 text-center text-sm text-slate-600">
+                Não achou o que procurava?{' '}
+                <button
+                  type="button"
+                  onClick={() => setSuggest({ title: '', from: 'link fixo' })}
+                  className="font-semibold text-blue-700 underline underline-offset-2 cursor-pointer"
+                >
+                  Indique um livro
+                </button>
+              </p>
+            )}
+            {suggest && (
+              <SuggestBookModal
+                initialTitle={suggest.title}
+                onClose={() => setSuggest(null)}
+                onSubmit={(title, author) =>
+                  onTrackCatalogEvent('Indicou livro', 'Catálogo', `${title}${author ? ` — ${author}` : ''} (${suggest.from})`)
+                }
+              />
             )}
           </div>
         </div>

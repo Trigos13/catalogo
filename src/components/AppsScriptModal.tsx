@@ -32,6 +32,26 @@ function prepararAba(sheet) {
   ESCONDIDAS.forEach((k) => sheet.hideColumns(HEADERS.indexOf(k) + 1));
 }
 
+// Tira as linhas vazias e põe as linhas em ordem de data, hora e nº da ação (chegam fora de ordem pela internet).
+function arrumarAba(sheet) {
+  if (sheet.getLastRow() < 2) return;
+  const vals = sheet.getRange(2, 1, sheet.getLastRow() - 1, HEADERS.length).getValues();
+  for (let i = vals.length - 1; i >= 0; i--) if (vals[i].every((v) => v === '')) sheet.deleteRow(i + 2);
+  if (sheet.getLastRow() > 2) {
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, HEADERS.length).sort([
+      { column: 1, ascending: true }, { column: 2, ascending: true }, { column: HEADERS.indexOf('passo') + 1, ascending: true },
+    ]);
+  }
+}
+
+// "03/12/2026" + "13:37:22" → número que dá para ordenar (dia × 100000 + segundos do dia).
+function quandoLinha(r) {
+  const d = String(r[HEADERS.indexOf('data')]).split('/');
+  const h = String(r[HEADERS.indexOf('hora')]).split(':');
+  return ((Number(d[2]) || 0) * 10000 + (Number(d[1]) || 0) * 100 + (Number(d[0]) || 0)) * 100000 +
+    (Number(h[0]) || 0) * 3600 + (Number(h[1]) || 0) * 60 + (Number(h[2]) || 0);
+}
+
 // Recebe um registro ou uma lista. Registro com o mesmo id atualiza a linha (não duplica).
 function doPost(e) {
   const lock = LockService.getScriptLock();
@@ -39,18 +59,21 @@ function doPost(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const data = JSON.parse(e.postData.contents);
+    const tocadas = {};
     (Array.isArray(data) ? data : [data]).forEach((payload) => {
       const sheetName = payload.dia === 'Dia 2' ? 'Dia 2' : 'Dia 1';
       const sheet = ss.getSheetByName(sheetName) || ss.insertSheet(sheetName);
       prepararAba(sheet);
       const row = HEADERS.map((key) => payload[key] ?? '');
       const found = payload.id
-        ? sheet.getRange(1, HEADERS.length, sheet.getLastRow(), 1)
+        ? sheet.getRange(1, HEADERS.indexOf('id') + 1, sheet.getLastRow(), 1)
             .createTextFinder(String(payload.id)).matchEntireCell(true).findNext()
         : null;
       if (found) sheet.getRange(found.getRow(), 1, 1, row.length).setValues([row]);
       else sheet.appendRow(row);
+      tocadas[sheetName] = sheet;
     });
+    Object.keys(tocadas).forEach((n) => arrumarAba(tocadas[n]));
   } finally {
     lock.releaseLock();
   }
@@ -72,12 +95,18 @@ function criarLegenda(ss) {
   const linhas = HEADERS.filter((k) => ESCONDIDAS.indexOf(k) < 0).map((k) => COLUNAS[k]);
   const visitas = [
     ['', ''],
+    ['Pessoa', 'Pessoa 1, Pessoa 2... na ordem em que cada participante apareceu pela primeira vez (o código continua na coluna Participante).'],
     ['Aba Visitas', 'Uma linha por visita: cada vez que a pessoa abriu o site (a contagem de ações recomeça do 1).'],
     ['Visita nº', '1 = primeira vez que a pessoa abriu o site naquele dia, 2 = segunda vez...'],
     ['Entrada / Saída', 'Hora da primeira e da última ação da visita.'],
     ['Até abrir o 1º livro (s)', 'Tempo ativo até a pessoa abrir o primeiro livro (vazio se não abriu nenhum).'],
     ['Livros diferentes', 'Livros distintos abertos (abrir o mesmo duas vezes conta uma).'],
     ['Pesquisas sem resultado', 'Pesquisas que não acharam nenhum livro.'],
+    ['Voltas rápidas (livro < 10 s)', 'Livros abertos e largados em menos de 10 s (a pessoa voltou para a lista ou fez outra coisa). Sinal de que o livro não era o que ela queria.'],
+    ['Buscas refeitas', 'Pesquisas feitas logo depois de outra pesquisa (a pessoa corrigiu ou trocou o termo).'],
+    ['Voltou no outro dia?', 'sim = o mesmo participante (mesmo aparelho) também visitou o site no outro dia da pesquisa.'],
+    ['Livros indicados', 'Quantos livros a pessoa indicou para a biblioteca (pelo botão da pesquisa sem resultado ou pelo link "Indique um livro"). Os títulos estão no Resumo.'],
+    ['Resposta da pergunta', 'O que a pessoa respondeu em "Achou algum livro que te interessou?" (aparece depois de 1 min e meio no site). Vazio = não respondeu.'],
     ['Saída registrada?', 'sim = a visita terminou com a linha "Saiu do site". não = o celular fechou ou bloqueou antes de avisar (o tempo até a última ação continua valendo).'],
   ];
   legenda.getRange(1, 1, linhas.length + visitas.length + 1, 2).setValues([['Coluna', 'O que quer dizer'], ...linhas, ...visitas]);
@@ -92,12 +121,14 @@ function atualizarResumo() {
   const livros = {};
   const pesquisas = {};
   const semResultado = {};
+  const indicados = {};
   const todas = [];
   const col = (k) => HEADERS.indexOf(k);
   ['Dia 1', 'Dia 2'].forEach((nome) => {
     const sheet = ss.getSheetByName(nome);
     if (!sheet) return;
     prepararAba(sheet);
+    arrumarAba(sheet);
     if (sheet.getLastRow() < 2) return;
     // Data e hora como aparecem na tela (o valor bruto de uma hora é uma data de 1899).
     const range = sheet.getDataRange();
@@ -111,6 +142,10 @@ function atualizarResumo() {
       todas.push(r);
       if (r[col('teste')] === 'sim') return;
       if (r[col('acao')] === 'Abriu livro') livros[r[col('pagina')]] = (livros[r[col('pagina')]] || 0) + 1;
+      if (r[col('acao')] === 'Indicou livro') {
+        const titulo = String(r[col('onde')]).replace(/ [(](pesquisa sem resultado|link fixo)[)]$/, '').trim().toLowerCase();
+        if (titulo) indicados[titulo] = (indicados[titulo] || 0) + 1;
+      }
       if (r[col('acao')] === 'Pesquisou') {
         const m = String(r[col('onde')]).match(/^"(.*)"/);
         const termo = (m ? m[1] : String(r[col('onde')])).trim().toLowerCase();
@@ -128,7 +163,10 @@ function atualizarResumo() {
   tabela(1, 'Livro mais aberto', livros);
   tabela(4, 'Pesquisa', pesquisas);
   tabela(7, 'Pesquisa sem resultado', semResultado);
-  resumo.getRange(1, 10, 2, 1).setValues([['Atualizado em'], [new Date()]]);
+  tabela(12, 'Livro indicado', indicados);
+  // A última ação de verdade (o "recalculado em" é só a hora em que esta aba foi refeita).
+  const ultima = todas.filter((r) => r[col('teste')] !== 'sim').sort((a, b) => quandoLinha(b) - quandoLinha(a))[0];
+  resumo.getRange(1, 10, 4, 1).setValues([['Última ação registrada'], [ultima ? ultima[col('data')] + ' ' + ultima[col('hora')] : 'nenhuma'], ['Resumo recalculado em'], [new Date()]]);
   criarVisitas(ss, todas);
 }
 
@@ -143,6 +181,9 @@ function criarVisitas(ss, todas) {
     return ((Number(d[2]) || 0) * 10000 + (Number(d[1]) || 0) * 100 + (Number(d[0]) || 0)) * 100000 +
       (Number(h[0]) || 0) * 3600 + (Number(h[1]) || 0) * 60 + (Number(h[2]) || 0);
   };
+  // Em quais dias cada participante apareceu (para "Voltou no outro dia?").
+  const diasDe = {};
+  todas.forEach((r) => { if (r[col('teste')] !== 'sim') (diasDe[r[col('visitante')]] = diasDe[r[col('visitante')]] || {})[r[col('dia')]] = 1; });
   const grupos = {};
   todas.forEach((r) => {
     if (!r[col('visitante')]) return;
@@ -155,11 +196,17 @@ function criarVisitas(ss, todas) {
     rs.sort((a, b) => quando(a) - quando(b) || (Number(b[col('passo')]) || 0) - (Number(a[col('passo')]) || 0));
     let atual = null;
     rs.forEach((r) => {
-      if (!atual || Number(r[col('passo')]) === 1) visitas.push((atual = []));
+      // Reabrir o site em até 30 s (recarregar a página) continua a mesma visita.
+      if (!atual || (Number(r[col('passo')]) === 1 && quando(r) - quando(atual[atual.length - 1]) > 30)) visitas.push((atual = []));
       atual.push(r);
     });
   });
+  visitas.sort((a, b) => quando(a[0]) - quando(b[0]));
+  // Pessoa 1, Pessoa 2... na ordem em que apareceram (mais fácil de seguir que o código).
+  const pessoas = {};
   const linhas = visitas.map((rs, i) => {
+    const codigo = rs[0][col('visitante')];
+    pessoas[codigo] = pessoas[codigo] || 'Pessoa ' + (Object.keys(pessoas).length + 1);
     const anteriores = visitas.slice(0, i).filter((v) => v[0][col('visitante')] === rs[0][col('visitante')] && v[0][col('dia')] === rs[0][col('dia')]).length;
     // A linha "Saiu do site" já é a soma da visita: fica fora das somas.
     const acoes = rs.filter((r) => r[col('acao')] !== 'Saiu do site');
@@ -176,13 +223,20 @@ function criarVisitas(ss, todas) {
     const primeira = rs[0];
     const ultima = rs[rs.length - 1];
     return [
-      primeira[col('visitante')], anteriores + 1, primeira[col('dia')], primeira[col('data')], primeira[col('origem')], primeira[col('aparelho')],
+      pessoas[codigo], primeira[col('visitante')], anteriores + 1, primeira[col('dia')], primeira[col('data')], primeira[col('origem')], primeira[col('aparelho')],
       primeira[col('hora')], ultima[col('hora')],
       soma('duracao_s'), soma('total_parado_s'), soma('total_fora_aba_s'), ateLivro,
       abertos.length, new Set(abertos.map((r) => r[col('pagina')])).size,
       pesquisas.length, pesquisas.filter((r) => /· 0 resultado/.test(String(r[col('onde')]))).length,
       acoes.filter((r) => r[col('acao')] === 'Filtrou por').length,
       Object.entries(partes).map(([n, s]) => n + ' ' + s).join(' · '),
+      // Abriu o livro e saiu dele em menos de 10 s para fazer outra coisa no site.
+      abertos.filter((r) => Number(r[col('duracao_s')]) < 10 && r[col('destino')] && String(r[col('destino')]).indexOf('Saiu do site') !== 0).length,
+      // Pesquisou logo depois de outra pesquisa (corrigiu ou trocou o termo).
+      pesquisas.filter((r) => String(r[col('veio_de')]).indexOf('Pesquisou') === 0).length,
+      Object.keys(diasDe[primeira[col('visitante')]] || {}).length > 1 ? 'sim' : 'não',
+      acoes.filter((r) => r[col('acao')] === 'Indicou livro').length,
+      acoes.filter((r) => r[col('acao')] === 'Respondeu pergunta').map((r) => r[col('onde')]).pop() || '',
       ultima[col('acao')] === 'Saiu do site' ? 'sim' : 'não',
       primeira[col('teste')],
     ];

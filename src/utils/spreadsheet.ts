@@ -293,6 +293,7 @@ export function parseSpreadsheetRows(
         openedFrom: optionalText(getField(row, ['aberto_de'])),
         booksSeen: optionalNumber(getField(row, ['livros_vistos'])),
         partTimes: parsePartTimes(getField(row, ['tempo_por_parte'])),
+        coversSeen: parsePartTimes(getField(row, ['capas_na_tela'])),
         screenSize: optionalText(getField(row, ['tela'])),
       }),
     });

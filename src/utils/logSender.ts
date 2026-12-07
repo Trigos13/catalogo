@@ -31,6 +31,7 @@ export function logToSheetRow(log: ActivityLog): Record<string, string | number>
     aberto_de: log.openedFrom ?? '',
     livros_vistos: log.booksSeen ?? '',
     tempo_por_parte: formatPartTimes(log.partTimes),
+    capas_na_tela: formatCovers(log.coversSeen),
   };
 }
 
@@ -42,6 +43,16 @@ export function formatPartTimes(parts?: Record<string, number>): string {
     .join(' · ');
 }
 
+// "Dom Casmurro 8s · Iracema 3s": as 30 capas que mais ficaram na tela, da mais vista para a menos.
+export function formatCovers(covers?: Record<string, number>): string {
+  return Object.entries(covers ?? {})
+    .filter(([, s]) => s > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 30)
+    .map(([name, s]) => `${name.replace(/ · /g, ' - ')} ${s}s`)
+    .join(' · ');
+}
+
 // Livro aberto na "posição 3 de 20" da lista: 15 (%). Nas outras ações fica vazio.
 function positionPct(section: string): number | '' {
   const m = section.match(/posição (\d+) de (\d+)/);
@@ -50,7 +61,7 @@ function positionPct(section: string): number | '' {
 
 // O que muda num registro enquanto ele está aberto: se não mudou desde o último envio, não manda.
 export const sentKey = (log: ActivityLog) =>
-  `${log.status}|${log.activeSeconds}|${log.awaySeconds}|${log.idleSeconds}|${log.section}|${log.maxScrollPct}|${log.clicks}|${log.nextAction ?? ''}|${formatPartTimes(log.partTimes)}`;
+  `${log.status}|${log.activeSeconds}|${log.awaySeconds}|${log.idleSeconds}|${log.section}|${log.maxScrollPct}|${log.clicks}|${log.nextAction ?? ''}|${formatPartTimes(log.partTimes)}|${formatCovers(log.coversSeen)}`;
 
 // sendBeacon sobrevive ao fechar a aba e não sofre bloqueio de CORS (não lê a resposta).
 export function sendLogsToSheet(url: string, logs: ActivityLog[]): void {

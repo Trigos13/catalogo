@@ -199,6 +199,8 @@ export default function App() {
   const [isIsbnOpen, setIsIsbnOpen] = useState(false);
   const [copiedSheets, setCopiedSheets] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // Pergunta rápida: aparece uma vez por visita, depois de 1 min e meio de uso.
+  const [questionState, setQuestionState] = useState<'waiting' | 'open' | 'done'>('waiting');
 
   // Optional Google Sheets polling
   const [sheetSyncUrl, setSheetSyncUrl] = useState('');
@@ -407,6 +409,7 @@ export default function App() {
         // Capas vistas na lista desde o último livro aberto (zera a cada livro aberto).
         booksSeen: action === 'Abriu livro' ? seenSinceOpenRef.current.size : undefined,
         partTimes: {},
+        coversSeen: {},
         ...extra,
         itemsOpened: (openedCountRef.current += action === 'Abriu livro' ? 1 : 0),
         origin: ORIGIN_FROM_URL,
@@ -525,11 +528,13 @@ export default function App() {
         const r = el.getBoundingClientRect();
         return { px: Math.max(0, Math.min(r.bottom, viewH) - Math.max(r.top, 0)), h: r.height };
       };
+      const coversOnScreen: string[] = [];
       if (!hidden) {
         document.querySelectorAll('[data-livro-na-lista]').forEach((el) => {
           const { px, h } = visiblePx(el);
           if (h > 0 && px >= h / 2) {
             const id = el.getAttribute('data-livro-na-lista')!;
+            if (nextStatus === 'active') coversOnScreen.push(el.getAttribute('data-titulo') || id);
             seenSinceOpenRef.current.add(id);
             seenInVisitRef.current.add(id);
           }
@@ -550,9 +555,12 @@ export default function App() {
           if (log.id !== activeId) return log;
           const partTimes = { ...(log.partTimes ?? {}) };
           partsOnScreen.forEach((name) => (partTimes[name] = (partTimes[name] ?? 0) + elapsed));
+          const coversSeen = { ...(log.coversSeen ?? {}) };
+          coversOnScreen.forEach((name) => (coversSeen[name] = (coversSeen[name] ?? 0) + elapsed));
           return {
             ...log,
             partTimes,
+            coversSeen,
             status: nextStatus,
             activeSeconds:
               nextStatus === 'active' ? log.activeSeconds + elapsed : log.activeSeconds,
@@ -589,7 +597,8 @@ export default function App() {
       const pending = logsRef.current.filter(
         (l) =>
           l.source === 'realtime' &&
-          (includeLive || l.id !== activeLogIdRef.current) &&
+          // A ação em andamento vai uma vez logo que começa (para não sumir se o celular fechar) e de novo ao terminar.
+          (includeLive || l.id !== activeLogIdRef.current || !(l.id in sent)) &&
           sent[l.id] !== sentKey(l)
       );
       if (pending.length === 0) return;
@@ -631,6 +640,7 @@ export default function App() {
           itemsOpened: openedCountRef.current,
           booksSeen: seenInVisitRef.current.size,
           partTimes: {},
+          coversSeen: {},
           section: `${visit.length} ações nesta visita`,
           activeSeconds: total('activeSeconds'),
           awaySeconds: total('awaySeconds'),
@@ -851,6 +861,10 @@ export default function App() {
       createLiveLogEntry(activeDay, currentPage, section, 'Ficou em');
     }
   };
+
+  useEffect(() => {
+    if (!isResearcher && questionState === 'waiting' && liveElapsedSeconds >= 90) setQuestionState('open');
+  }, [isResearcher, questionState, liveElapsedSeconds]);
 
   const handleTrackCatalogEvent = (
     action: string,
@@ -1189,6 +1203,41 @@ export default function App() {
             </div>
           )}
         </div>
+
+        {!isResearcher && questionState === 'open' && (
+          <div
+            role="dialog"
+            aria-label="Pergunta rápida"
+            className="fixed inset-x-3 bottom-3 z-50 sm:left-auto sm:right-4 sm:w-80 bg-white border border-slate-200 shadow-lg rounded-xl p-4"
+          >
+            <p className="text-sm font-medium text-slate-900">Achou algum livro que te interessou?</p>
+            <div className="mt-3 flex gap-2">
+              {['Sim', 'Mais ou menos', 'Não'].map((answer) => (
+                <button
+                  key={answer}
+                  type="button"
+                  onClick={() => {
+                    setQuestionState('done');
+                    handleTrackCatalogEvent('Respondeu pergunta', currentPage, answer);
+                  }}
+                  className="flex-1 text-sm py-2 rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer"
+                >
+                  {answer}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setQuestionState('done');
+                handleTrackCatalogEvent('Pulou pergunta', currentPage, '-');
+              }}
+              className="mt-2 w-full text-xs text-slate-500 hover:text-slate-700 cursor-pointer"
+            >
+              Agora não
+            </button>
+          </div>
+        )}
 
         {!isPanel && !catalogLoaded ? (
           <div role="status" className="flex flex-col items-center justify-center gap-3 py-24 text-slate-600">
