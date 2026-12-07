@@ -77,7 +77,7 @@ test('Visitas: reabrir o site em até 30 s (recarregar) continua a mesma visita'
   const again = logs.slice(0, 1).map((l) => ({ ...l, id: 'x', startedAt: '10:01:40', activeSeconds: 7 }));
   const visits = buildVisits([...logs, ...again]);
   assert.equal(visits.length, 1);
-  assert.equal(visits[0]['Saída'], '10:01:40');
+  assert.equal(visits[0]['Saída'], '10:01:47'); // sem "Saiu do site": 10:01:40 + 7 s
 });
 
 test('Excel baixado do Google: data e hora em número viram texto', () => {
@@ -132,4 +132,11 @@ test('Visitas: voltas rápidas, buscas refeitas, outro dia e resposta da pergunt
   assert.equal(v['Buscas refeitas'], 1);
   assert.equal(v['Voltou no outro dia?'], 'sim');
   assert.equal(v['Resposta da pergunta'], 'Mais ou menos');
+});
+
+test('Visitas: visita de teste aparece como Teste e não conta na numeração', () => {
+  const logs = parseCsvOrTsvText(asCsv(true), '05/12/2026', '06/12/2026');
+  const test = logs.map((l) => ({ ...l, id: 't' + l.id, visitorId: 'teste_x', startedAt: '09:00:00' }));
+  const visits = buildVisits([...test, ...logs]);
+  assert.deepEqual(visits.map((v) => v.Pessoa), ['Teste', 'Pessoa 1']);
 });

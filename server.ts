@@ -134,6 +134,13 @@ export interface GoogleV1Extra {
   description?: string;
   otherEdition?: boolean;
   coverUrl?: string;
+  // Capa do Google da mesma edição (o ISBN da resposta bate), em 300 x 450: a primeira escolha de capa.
+  sameEditionCover?: string;
+}
+
+// Miniatura do Google em 300 x 450 (o mesmo porte da capa da Amazon). A imagem "sem capa" do Google tem uns 1,3 KB.
+export function googleCoverLarge(thumb: string): string {
+  return thumb.replace(/^http:/, 'https:').replace('&edge=curl', '').replace(/&fife=[^&]*/, '') + '&fife=w400-h600';
 }
 
 async function queryGoogleBooksV1(q: string): Promise<{ items: any[]; status: GoogleV1Status }> {
@@ -192,6 +199,16 @@ async function fetchGoogleV1Extra(
     const r = await queryGoogleBooksV1(`isbn:${isbn}`);
     if (r.status !== 'ok') return { status: r.status };
     out = { status: 'ok', ...pick(r.items) };
+    // Só vale como primeira escolha se for a mesma edição: a busca por ISBN às vezes devolve um livro qualquer.
+    const digits = isbn.replace(/[^0-9Xx]/g, '');
+    const same = r.items.find((it) =>
+      (it?.volumeInfo?.industryIdentifiers ?? []).some((x: any) => String(x.identifier).replace(/[^0-9Xx]/g, '') === digits)
+    );
+    const thumb = same?.volumeInfo?.imageLinks?.thumbnail ?? same?.volumeInfo?.imageLinks?.smallThumbnail;
+    if (typeof thumb === 'string') {
+      const large = googleCoverLarge(thumb);
+      if (await probeImageUrl(large, 2000)) out.sameEditionCover = large;
+    }
   }
   if ((!out.description || !out.coverUrl) && title) {
     const short = title.split(/[:;(]/)[0].trim();
@@ -455,31 +472,33 @@ async function handleBookLookup(
     'Nenhuma';
   let primaryCoverUrl: string | null = null;
 
-  if (amazon.found && amazon.coverUrl) {
+  // Ordem das capas (decidida em 06/12/2026, veja COMPARACAO-AMAZON-GOOGLE.md): Google da mesma edição,
+  // Amazon, Open Library, BrasilAPI e, por último, outra capa do Google.
+  let googleV1: GoogleV1Extra | null = null;
+  if (v1Hints?.title) {
+    googleV1 = await fetchGoogleV1Extra(isbnMode ? resolvedIsbn : null, v1Hints.title, v1Hints.author);
+  }
+
+  if (googleV1?.sameEditionCover) {
+    coverProvider = 'Google Books';
+    primaryCoverUrl = googleV1.sameEditionCover;
+  } else if (amazon.found && amazon.coverUrl) {
     coverProvider = 'Amazon';
     primaryCoverUrl = amazon.coverUrl;
-  } else if (brasilCoverUrl) {
-    coverProvider = 'BrasilAPI';
-    primaryCoverUrl = brasilCoverUrl;
   } else if (verifiedOpenLibraryCover) {
     coverProvider = 'Open Library';
     primaryCoverUrl = verifiedOpenLibraryCover;
+  } else if (brasilCoverUrl) {
+    coverProvider = 'BrasilAPI';
+    primaryCoverUrl = brasilCoverUrl;
   } else if (verifiedGoogleCoverUrl) {
     coverProvider = 'Google Books';
     primaryCoverUrl = verifiedGoogleCoverUrl;
   }
 
-  // Falta sinopse ou capa: tenta a API atual do Google Books (só quando o painel manda o título do catálogo).
-  const hasSynopsis = [brasilApi?.synopsis, googleEntry?.description].some(
-    (s) => typeof s === 'string' && s.trim().length > 0
-  );
-  let googleV1: GoogleV1Extra | null = null;
-  if (v1Hints?.title && (!hasSynopsis || !primaryCoverUrl)) {
-    googleV1 = await fetchGoogleV1Extra(isbnMode ? resolvedIsbn : null, v1Hints.title, v1Hints.author);
-    if (!primaryCoverUrl && googleV1.coverUrl) {
-      coverProvider = 'Google Books';
-      primaryCoverUrl = googleV1.coverUrl;
-    }
+  if (!primaryCoverUrl && googleV1?.coverUrl) {
+    coverProvider = 'Google Books';
+    primaryCoverUrl = googleV1.coverUrl;
   }
 
   const effectiveViewability =

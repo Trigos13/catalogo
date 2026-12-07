@@ -86,6 +86,14 @@ const whenKey = (log: ActivityLog) => {
   return ((y || 0) * 10000 + (m || 0) * 100 + (d || 0)) * 100000 + (h || 0) * 3600 + (mi || 0) * 60 + (se || 0);
 };
 
+// "16:15:31" + 430 s → "16:22:41".
+export function addSeconds(time: string, seconds: number): string {
+  const [h, m, s] = time.split(':').map(Number);
+  const t = Math.round((h || 0) * 3600 + (m || 0) * 60 + (s || 0) + (seconds || 0)) % 86400;
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${two(Math.floor(t / 3600))}:${two(Math.floor((t % 3600) / 60))}:${two(t % 60)}`;
+}
+
 export function buildVisits(logs: ActivityLog[]): VisitRow[] {
   const groups = new Map<string, ActivityLog[]>();
   const daysOf = new Map<string, Set<string>>();
@@ -109,7 +117,9 @@ export function buildVisits(logs: ActivityLog[]): VisitRow[] {
   const seen = new Map<string, number>();
   const people = new Map<string, string>();
   return visits.map((rs) => {
-    if (!people.has(rs[0].visitorId)) people.set(rs[0].visitorId, `Pessoa ${people.size + 1}`);
+    const isTest = /^teste/i.test(rs[0].visitorId);
+    // Visitas de teste não entram na numeração das pessoas.
+    if (!isTest && !people.has(rs[0].visitorId)) people.set(rs[0].visitorId, `Pessoa ${people.size + 1}`);
     const key = `${rs[0].visitorId}|${rs[0].day}`;
     seen.set(key, (seen.get(key) ?? 0) + 1);
     // A linha "Saiu do site" já é a soma da visita: fica fora das somas.
@@ -123,7 +133,7 @@ export function buildVisits(logs: ActivityLog[]): VisitRow[] {
     const first = rs[0];
     const last = rs[rs.length - 1];
     return {
-      Pessoa: people.get(first.visitorId)!,
+      Pessoa: isTest ? 'Teste' : people.get(first.visitorId)!,
       Participante: first.visitorId,
       'Visita nº': seen.get(key)!,
       Dia: first.day === 'day2' ? 'Dia 2' : 'Dia 1',
@@ -131,7 +141,8 @@ export function buildVisits(logs: ActivityLog[]): VisitRow[] {
       'Entrou por': first.origin,
       Aparelho: first.device,
       Entrada: first.startedAt,
-      Saída: last.startedAt,
+      // Sem "Saiu do site" (o celular fechou sem avisar): hora da última ação mais o tempo dela.
+      Saída: last.action === 'Saiu do site' ? last.startedAt : addSeconds(last.startedAt, last.activeSeconds),
       'Tempo ativo (s)': sum((r) => r.activeSeconds),
       'Tempo parado (s)': sum((r) => r.idleSeconds),
       'Tempo fora da aba (s)': sum((r) => r.awaySeconds),

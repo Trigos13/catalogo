@@ -354,12 +354,15 @@ export function mergeUnifiedLookupResponse(
 
   let summary = 'Resumo não disponível nas bases consultadas.';
   let summarySource = 'Catálogo';
-  if (brSynopsis && brSynopsis.length >= gbDesc.length) {
+  // Ordem decidida em 06/12/2026 (COMPARACAO-AMAZON-GOOGLE.md): Google da mesma edição, BrasilAPI, Open Library,
+  // e o Google de outra edição só no fim.
+  const v1Same = !data.googleV1?.otherEdition && typeof data.googleV1?.description === 'string' ? data.googleV1.description.trim() : '';
+  if (v1Same || gbDesc) {
+    summary = v1Same || gbDesc;
+    summarySource = 'Google Books';
+  } else if (brSynopsis) {
     summary = brSynopsis;
     summarySource = 'BrasilAPI / CBL';
-  } else if (gbDesc) {
-    summary = gbDesc;
-    summarySource = 'Google Books';
   } else if (olNotes) {
     summary = olNotes;
     summarySource = 'Open Library';

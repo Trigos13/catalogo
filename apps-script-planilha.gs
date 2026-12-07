@@ -113,10 +113,10 @@ function criarLegenda(ss) {
   const linhas = HEADERS.filter((k) => ESCONDIDAS.indexOf(k) < 0).map((k) => COLUNAS[k]);
   const visitas = [
     ['', ''],
-    ['Pessoa', 'Pessoa 1, Pessoa 2... na ordem em que cada participante apareceu pela primeira vez (o código continua na coluna Participante).'],
+    ['Pessoa', 'Pessoa 1, Pessoa 2... na ordem em que cada participante apareceu pela primeira vez (o código continua na coluna Participante). Visitas de teste aparecem como Teste.'],
     ['Aba Visitas', 'Uma linha por visita: cada vez que a pessoa abriu o site (a contagem de ações recomeça do 1).'],
     ['Visita nº', '1 = primeira vez que a pessoa abriu o site naquele dia, 2 = segunda vez...'],
-    ['Entrada / Saída', 'Hora da primeira e da última ação da visita.'],
+    ['Entrada / Saída', 'Hora da primeira e da última ação da visita. Quando a visita não tem a linha "Saiu do site", a Saída é a hora da última ação mais o tempo ativo dela.'],
     ['Até abrir o 1º livro (s)', 'Tempo ativo até a pessoa abrir o primeiro livro (vazio se não abriu nenhum).'],
     ['Livros diferentes', 'Livros distintos abertos (abrir o mesmo duas vezes conta uma).'],
     ['Pesquisas sem resultado', 'Pesquisas que não acharam nenhum livro.'],
@@ -190,6 +190,14 @@ function atualizarResumo() {
 
 // Aba "Visitas": uma linha por participante em cada dia, juntando as linhas das abas Dia 1 e Dia 2.
 const VISITAS = ["Pessoa","Participante","Visita nº","Dia","Data","Entrou por","Aparelho","Entrada","Saída","Tempo ativo (s)","Tempo parado (s)","Tempo fora da aba (s)","Até abrir o 1º livro (s)","Livros abertos","Livros diferentes","Pesquisas","Pesquisas sem resultado","Filtros usados","Tempo em cada parte (s)","Voltas rápidas (livro < 10 s)","Buscas refeitas","Voltou no outro dia?","Livros indicados","Resposta da pergunta","Saída registrada?","É teste?"];
+// "16:15:31" + 430 s → "16:22:41".
+function somarHora(hora, segundos) {
+  const h = String(hora).split(':').map(Number);
+  const t = Math.round((h[0] || 0) * 3600 + (h[1] || 0) * 60 + (h[2] || 0) + segundos) % 86400;
+  const dois = (n) => (n < 10 ? '0' : '') + n;
+  return dois(Math.floor(t / 3600)) + ':' + dois(Math.floor((t % 3600) / 60)) + ':' + dois(t % 60);
+}
+
 function criarVisitas(ss, todas) {
   const col = (k) => HEADERS.indexOf(k);
   // "03/12/2026" + "13:37:22" → número que dá para ordenar.
@@ -224,7 +232,8 @@ function criarVisitas(ss, todas) {
   const pessoas = {};
   const linhas = visitas.map((rs, i) => {
     const codigo = rs[0][col('visitante')];
-    pessoas[codigo] = pessoas[codigo] || 'Pessoa ' + (Object.keys(pessoas).length + 1);
+    // Visitas de teste não entram na numeração das pessoas.
+    if (rs[0][col('teste')] !== 'sim') pessoas[codigo] = pessoas[codigo] || 'Pessoa ' + (Object.keys(pessoas).length + 1);
     const anteriores = visitas.slice(0, i).filter((v) => v[0][col('visitante')] === rs[0][col('visitante')] && v[0][col('dia')] === rs[0][col('dia')]).length;
     // A linha "Saiu do site" já é a soma da visita: fica fora das somas.
     const acoes = rs.filter((r) => r[col('acao')] !== 'Saiu do site');
@@ -241,8 +250,9 @@ function criarVisitas(ss, todas) {
     const primeira = rs[0];
     const ultima = rs[rs.length - 1];
     return [
-      pessoas[codigo], primeira[col('visitante')], anteriores + 1, primeira[col('dia')], primeira[col('data')], primeira[col('origem')], primeira[col('aparelho')],
-      primeira[col('hora')], ultima[col('hora')],
+      rs[0][col('teste')] === 'sim' ? 'Teste' : pessoas[codigo], primeira[col('visitante')], anteriores + 1, primeira[col('dia')], primeira[col('data')], primeira[col('origem')], primeira[col('aparelho')],
+      // Sem a linha "Saiu do site" (o celular fechou sem avisar), a saída é a hora da última ação mais o tempo dela.
+      primeira[col('hora')], ultima[col('acao')] === 'Saiu do site' ? ultima[col('hora')] : somarHora(ultima[col('hora')], Number(ultima[col('duracao_s')]) || 0),
       soma('duracao_s'), soma('total_parado_s'), soma('total_fora_aba_s'), ateLivro,
       abertos.length, new Set(abertos.map((r) => r[col('pagina')])).size,
       pesquisas.length, pesquisas.filter((r) => /· 0 resultado/.test(String(r[col('onde')]))).length,

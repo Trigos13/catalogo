@@ -1170,6 +1170,12 @@ export const BookCatalogView: React.FC<BookCatalogViewProps> = ({
                 </button>
               </p>
             )}
+            {books.length > 0 && (
+              <p className="mb-4 text-center text-[11px] leading-snug text-slate-400">
+                Capas e resumos: Google Books, Amazon, Open Library e BrasilAPI, apenas para identificar os livros.
+                Direitos das respectivas editoras.
+              </p>
+            )}
             {suggest && (
               <SuggestBookModal
                 initialTitle={suggest.title}
